@@ -93,7 +93,7 @@ select{width:100%;border:1px solid var(--line);background:var(--bg);color:var(--
    <label>โทนภาพ<select id="tone"><option value="color">สี พื้นขาว</option><option value="gray">ขาวดำ</option><option value="raw">ภาพเดิม</option></select></label>
    <label>เส้นและข้อความ<select id="flat"><option value="on">ดัดให้ตรง</option><option value="off">ตามภาพเดิม</option></select></label>
    <label>ความคมชัด<select id="qual"><option value="s">ไฟล์เล็ก</option><option value="m" selected>ปกติ</option><option value="l">คมมาก</option></select></label>
-   <label>กระดาษ<select id="paper"><option value="a4">A4</option><option value="fit">พอดีภาพ</option></select></label>
+   <label>กระดาษ<select id="paper"><option value="a4">A4 ตั้งทุกหน้า</option><option value="auto">A4 ตามแนวข้อความ</option><option value="fit">พอดีภาพ</option></select></label>
  </div></div>
 </main>
 
@@ -410,13 +410,17 @@ function clean(im,tone){
       else{d[p]=lut[Math.min(1099,R*1000|0)];d[p+1]=lut[Math.min(1099,G*1000|0)];d[p+2]=lut[Math.min(1099,U*1000|0)]}}}
   return im;
 }
+const isA4=p=>{const w=p.w||p.width,h=p.h||p.height;return Math.abs(Math.max(w,h)/Math.min(w,h)-A4)<.01};
 async function render(d,p){
   const[sh,q]=Q[d.qual]||Q.m,c=await load(p.src,p.type,3500);
   if(p.src.byteLength>1.5e6&&!p.kept){const b=await new Promise(r=>c.toBlob(r,'image/jpeg',.88));if(b&&b.size<p.src.byteLength){p.src=await b.arrayBuffer();p.type='image/jpeg'}p.kept=1}   // camera originals would fill the phone
   if(!p.quad){const f=findQuad(c);p.quad=f||[[0,0],[1,0],[1,1],[0,1]];p.miss=!f;try{p.quad=upright(c,p.quad)}catch(e){console.warn(e)}}
   let B=null;if(d.flat!=='off')try{B=findBend(c,p.quad)}catch(e){console.warn(e)}
   let im=clean(warp(c,p.quad,sh,B),d.tone);if(d.tone!=='raw')im=rim(im);c.width=0;
-  const o=document.createElement('canvas');o.width=im.width;o.height=im.height;o.getContext('2d').putImageData(im,0,0);
+  let o=document.createElement('canvas');o.width=im.width;o.height=im.height;o.getContext('2d').putImageData(im,0,0);
+  p.wide=isA4(o)&&o.width>o.height;
+  if(p.wide&&(d.paper||'a4')==='a4'){   // a page printed sideways lies on upright paper, heads of the letters to the right
+    const t=document.createElement('canvas');t.width=o.height;t.height=o.width;const x=t.getContext('2d');x.translate(t.width,0);x.rotate(Math.PI/2);x.drawImage(o,0,0);o.width=0;o=t}
   const b=await new Promise(r=>o.toBlob(r,'image/jpeg',q));if(!b)throw Error('encode');
   p.w=o.width;p.h=o.height;o.width=0;p.out=await b.arrayBuffer();p.k=Date.now()+Math.random();
   if(urls.has(p.id)){URL.revokeObjectURL(urls.get(p.id));urls.delete(p.id)}
@@ -429,8 +433,8 @@ function makePdf(ps,title,paper){
   const hex='FEFF'+[...Array(title.length)].map((_,i)=>title.charCodeAt(i).toString(16).padStart(4,'0')).join('');
   add('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n');
   obj(1,'<</Type/Catalog/Pages 2 0 R>>');obj(2,`<</Type/Pages/Count ${ps.length}/Kids[${ps.map((_,i)=>4+i*3+' 0 R').join(' ')}]>>`);obj(3,`<</Title<${hex}>>>`);
-  ps.forEach((p,i)=>{const n=4+i*3,wide=p.w>p.h;let W=wide?841.89:595.28,H=wide?595.28:841.89,w,h,x=0,y=0;const r=p.w/p.h;
-    if(Math.abs((wide?r:1/r)-A4)<.01){w=W;h=H}
+  ps.forEach((p,i)=>{const n=4+i*3,wide=p.w>p.h&&(paper!=='a4'||isA4(p));let W=wide?841.89:595.28,H=wide?595.28:841.89,w,h,x=0,y=0;const r=p.w/p.h;
+    if(isA4(p)){w=W;h=H}
     else if(paper==='fit'){if(W/H>r)W=H*r;else H=W/r;w=W;h=H}
     else{const m=28,k=Math.min((W-2*m)/p.w,(H-2*m)/p.h);w=p.w*k;h=p.h*k;x=(W-w)/2;y=H-m-h}
     const s=`q ${w.toFixed(2)} 0 0 ${h.toFixed(2)} ${x.toFixed(2)} ${y.toFixed(2)} cm /I Do Q`,j=new Uint8Array(p.out);
@@ -501,13 +505,14 @@ async function take(files){
 function show(d){cur=d;sel.clear();$('fname').value=d.name;for(const i of['tone','qual','paper','flat'])$(i).value=d[i]||$(i).options[i==='qual'?1:0].value;draw();scrollTo(0,0)}
 function home(){const d=cur;cur=null;if(d){if(!d.pages.length){docs=docs.filter(q=>q!==d);store('d',s=>s.delete(d.id))}else if(!busy){for(const p of d.pages){URL.revokeObjectURL(urls.get(p.id));urls.delete(p.id)}d.pages=null}}say('');draw();scrollTo(0,0)}
 $('back').onclick=home;
-$('lib').onclick=async e=>{const b=e.target.closest('[data-o]');if(!b)return;const d=docs.find(q=>q.id===b.dataset.o);d.pages=await pagesOf(d);say('');show(d)};
+$('lib').onclick=async e=>{const b=e.target.closest('[data-o]');if(!b)return;const d=docs.find(q=>q.id===b.dataset.o);d.pages=await pagesOf(d);d.paper=d.paper||'a4';say('');show(d);if(d.paper==='a4')lay(d)};
 $('lib').onchange=e=>{const i=e.target.dataset.c;e.target.checked?sel.add(i):sel.delete(i);say(sel.size?`เลือกไว้ ${sel.size} รายการ`:'',sel.size?'ยกเลิก':'',()=>{sel.clear();say('');draw()});bar()};
 $('find').oninput=draw;
 $('fname').oninput=()=>{if(cur){cur.name=$('fname').value.trim()||cur.name;store('d',s=>s.put(rec(cur)))}};
 $('fname').onblur=()=>{if(cur)$('fname').value=cur.name};$('fname').onkeydown=e=>{if(e.key==='Enter')e.target.blur()};
 for(const i of['tone','qual','flat'])$(i).onchange=()=>{const d=cur;d[i]=$(i).value;ls.set(i,d[i]);say('กำลังปรับภาพ');d.pages.forEach((p,k)=>work(d,p,()=>k===d.pages.length-1&&say('ปรับครบทุกหน้าแล้ว')))};
-$('paper').onchange=()=>{cur.paper=$('paper').value;ls.set('paper',cur.paper);saveDoc(cur)};
+const lay=d=>{const L=d.pages.filter(p=>p.out&&isA4(p)&&(p.wide||p.w>p.h)&&(d.paper==='a4')===(p.w>p.h));if(L.length)say('กำลังจัดแนวกระดาษ');L.forEach((p,i)=>work(d,p,()=>i===L.length-1&&say('จัดแนวกระดาษแล้ว')))};
+$('paper').onchange=()=>{const d=cur;d.paper=$('paper').value;ls.set('paper',d.paper);saveDoc(d);lay(d)};
 $('shoot').onclick=()=>$('cam').click();$('pick').onclick=()=>$('gal').click();
 for(const i of['cam','gal'])$(i).onchange=e=>{const f=[...e.target.files];take(f);e.target.value=''};
 const swap=(i,j)=>{const P=cur.pages,a=P[i],b=P[j];[a.n,b.n]=[b.n,a.n];P[i]=b;P[j]=a;store('p',s=>{s.put({...a});return s.put({...b})});saveDoc(cur);draw()};
