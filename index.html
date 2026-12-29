@@ -410,7 +410,7 @@ function upright(c0,quad){
   let p=inkOf(quad),rows=textRows(p.k,p.w,p.h),n=0;const[ah,av]=along(p);
   if(av>10&&av>ah*1.5){n=1;quad=turn(quad,1);p=inkOf(quad);rows=textRows(p.k,p.w,p.h)}
   const[u,d]=votes(p,rows);if(self.upLog)self.upLog.push([ah,av,n,rows.length,Math.round(u),Math.round(d)]);
-  return n?(d>u?turn(quad,2):quad):(rows.length>3&&d>u*2.5?turn(quad,2):quad)}
+  return n?(d>u?turn(quad,2):quad):(rows.length>3&&d>30&&d>u*2.5?turn(quad,2):quad)}
 
 /* desk slivers left along the rim */
 function rim(im){const{width:w,height:h,data:d}=im,b=Math.round(w*.03),st=[],seen=new Uint8Array(w*h),push=(x,y)=>{if(x<0||y<0||x>=w||y>=h||(x>=b&&y>=b&&x<w-b&&y<h-b))return;const i=y*w+x;if(seen[i]||Math.min(d[i*4],d[i*4+1],d[i*4+2])>236)return;seen[i]=1;st.push(i)};
@@ -418,25 +418,64 @@ function rim(im){const{width:w,height:h,data:d}=im,b=Math.round(w*.03),st=[],see
   while(st.length){const i=st.pop(),x=i%w,y=(i-x)/w;d[i*4]=d[i*4+1]=d[i*4+2]=255;push(x-1,y);push(x+1,y);push(x,y-1);push(x,y+1)}return im}
 
 /* Even out light: divide by the local paper colour, then deepen the ink. */
-function clean(im,tone){
-  if(tone==='raw')return im;
-  const{width:w,height:h,data:d}=im,B=Math.max(16,Math.round(Math.min(w,h)/36)),gw=Math.ceil(w/B),gh=Math.ceil(h/B);
-  let bg=[0,1,2].map(()=>new Float32Array(gw*gh));
-  for(let j=0;j<gh;j++)for(let i=0;i<gw;i++){const hs=[new Uint16Array(256),new Uint16Array(256),new Uint16Array(256)];let n=0;
+/* the light falling on the paper, block by block; also which blocks are paper at all */
+function light(im,B,ban){
+  const{width:w,height:h,data:d}=im,gw=Math.ceil(w/B),gh=Math.ceil(h/B),N=gw*gh;
+  let bg=[0,1,2].map(()=>new Float32Array(N));const L=new Float32Array(N),flat=new Float32Array(N);
+  for(let j=0;j<gh;j++)for(let i=0;i<gw;i++){const hs=[new Uint16Array(256),new Uint16Array(256),new Uint16Array(256)];let n=0;const k=j*gw+i;
     for(let y=j*B;y<Math.min(h,(j+1)*B);y+=2)for(let x=i*B;x<Math.min(w,(i+1)*B);x+=2){const p=(y*w+x)*4;hs[0][d[p]]++;hs[1][d[p+1]]++;hs[2][d[p+2]]++;n++}
-    for(let c=0;c<3;c++){let s=0,v=255;while(v>0&&(s+=hs[c][v])<n*.15)v--;bg[c][j*gw+i]=Math.max(v,20)}}
-  const pass=(a,R,f)=>{const r=new Float32Array(a.length);for(let j=0;j<gh;j++)for(let i=0;i<gw;i++){const v=[];for(let y=Math.max(0,j-R);y<=Math.min(gh-1,j+R);y++)for(let x=Math.max(0,i-R);x<=Math.min(gw-1,i+R);x++)v.push(a[y*gw+x]);r[j*gw+i]=f(v)}return r};
-  const mean=v=>v.reduce((a,b)=>a+b,0)/v.length;
-  bg=bg.map(a=>pass(pass(a,1,v=>v.sort((p,q)=>p-q)[Math.floor(v.length*.75)]),1,mean));
-  // a photo or dark panel is not paper in shade: keep the paper level around it
-  bg=bg.map(a=>{const m=pass(a,5,v=>Math.max(...v));return pass(a.map((v,i)=>Math.max(v,m[i]*.52)),1,mean)});
-  const lut=new Uint8ClampedArray(1100);for(let i=0;i<1100;i++){const v=i/1000,lo=tone==='gray'?.3:.18,hi=.9;let t=Math.max(0,Math.min(1,(v-lo)/(hi-lo)));lut[i]=255*Math.pow(t,1.15)}
-  for(let y=0;y<h;y++){const gy=Math.max(0,Math.min(gh-1.001,(y+.5)/B-.5)),j=gy|0,fy=gy-j,j1=Math.min(gh-1,j+1);
-    for(let x=0;x<w;x++){const gx=Math.max(0,Math.min(gw-1.001,(x+.5)/B-.5)),i=gx|0,fx=gx-i,i1=Math.min(gw-1,i+1),p=(y*w+x)*4;
-      const wa=(1-fx)*(1-fy),wb=fx*(1-fy),wc=(1-fx)*fy,wd=fx*fy,a=j*gw+i,b=j*gw+i1,c=j1*gw+i,e=j1*gw+i1;
-      const R=d[p]/(bg[0][a]*wa+bg[0][b]*wb+bg[0][c]*wc+bg[0][e]*wd),G=d[p+1]/(bg[1][a]*wa+bg[1][b]*wb+bg[1][c]*wc+bg[1][e]*wd),U=d[p+2]/(bg[2][a]*wa+bg[2][b]*wb+bg[2][c]*wc+bg[2][e]*wd);
-      if(tone==='gray')d[p]=d[p+1]=d[p+2]=lut[Math.min(1099,(R*.35+G*.45+U*.2)*1000|0)];
-      else{d[p]=lut[Math.min(1099,R*1000|0)];d[p+1]=lut[Math.min(1099,G*1000|0)];d[p+2]=lut[Math.min(1099,U*1000|0)]}}}
+    for(let c=0;c<3;c++){let s=0,v=255;while(v>0&&(s+=hs[c][v])<n*.2)v--;bg[c][k]=Math.max(v,8)}
+    let s=0,v=255;while(v>0&&(s+=hs[1][v])<n*.6)v--;flat[k]=v/bg[1][k];L[k]=(bg[0][k]+bg[1][k]+bg[2][k])/3}
+  const near=(k,f)=>{const x=k%gw,y=(k-x)/gw;for(let b=-1;b<2;b++)for(let a=-1;a<2;a++){const X=x+a,Y=y+b;if((a||b)&&X>=0&&Y>=0&&X<gw&&Y<gh)f(Y*gw+X)}};
+  const tint=(p,q)=>Math.max(Math.abs(bg[0][p]/bg[1][p]/(bg[0][q]/bg[1][q])-1),Math.abs(bg[2][p]/bg[1][p]/(bg[2][q]/bg[1][q])-1));
+  // Paper spreads from its brightest part: shade fades from block to block, a photo or a filled panel starts with a jump or a tint.
+  const shut=k=>ban&&(ban(((k%gw)+.5)*B,(((k/gw)|0)+.5)*B)||Math.max(bg[0][k],bg[1][k],bg[2][k])>1.16*Math.min(bg[0][k],bg[1][k],bg[2][k]));
+  const paper=new Uint8Array(N),top=[...L].sort((a,b)=>b-a)[Math.floor(N*.1)],st=[];
+  for(let k=0;k<N;k++)if(L[k]>=top*.93&&flat[k]>.9&&!shut(k)){paper[k]=1;st.push(k)}
+  if(!st.length){let m=0;for(let k=1;k<N;k++)if(L[k]>L[m])m=k;paper[m]=1;st.push(m)}
+  const spread=()=>{while(st.length){const k=st.pop();near(k,q=>{if(!paper[q]&&!shut(q)&&L[q]>L[k]*.8&&L[q]<L[k]*1.35&&tint(q,k)<.13){paper[q]=1;st.push(q)}})}};spread();
+  // a hard-edged shadow is still plain paper: even inside, same tint, not too dark
+  const seen=new Uint8Array(N);
+  for(let k0=0;k0<N;k0++)if(!paper[k0]&&!seen[k0]){const R=[k0];seen[k0]=1;let ref=-1;for(let i=0;i<R.length;i++)near(R[i],q=>{if(paper[q]){if(ref<0||L[q]>L[ref])ref=q}else if(!seen[q]){seen[q]=1;R.push(q)}});
+    if(ref<0||R.length<4)continue;const ok=R.filter(k=>!shut(k)&&flat[k]>.92&&L[k]>L[ref]*.38&&tint(k,ref)<.13);if(ok.length>=R.length*.6)for(const k of ok){paper[k]=1}}
+  // everywhere else the paper level is carried in from around it
+  const has=paper.slice();for(let left=true,it=0;left&&it<gw+gh;it++){left=false;const add=[];for(let k=0;k<N;k++)if(!has[k]){let n=0;const s=[0,0,0];near(k,q=>{if(has[q]){n++;for(let c=0;c<3;c++)s[c]+=bg[c][q]}});if(n)add.push([k,s.map(v=>v/n)]);else left=true}for(const[k,v]of add){has[k]=1;for(let c=0;c<3;c++)bg[c][k]=v[c]}}
+  const pass=(a,f)=>{const r=new Float32Array(N);for(let k=0;k<N;k++){const v=[a[k]];near(k,q=>v.push(a[q]));r[k]=f(v,a[k])}return r};
+  const med=v=>v.sort((p,q)=>p-q)[v.length>>1],mean=v=>v.reduce((a,b)=>a+b,0)/v.length;
+  bg=bg.map(a=>pass(pass(a,(v,o)=>{const m=med(v);return o<m*.93?m:o}),mean));   // blocks full of ink read too dark
+  return{bg,paper,gw,gh,B}}
+function clean(im,tone,fine){
+  if(tone==='raw')return im;
+  const{width:w,height:h,data:d}=im,B0=Math.max(16,Math.round(Math.min(w,h)/40));let{bg,paper,gw,gh,B}=light(im,B0);
+  const lut=(lo,hi,g)=>{const t=new Uint8ClampedArray(1100);for(let i=0;i<1100;i++)t[i]=255*Math.pow(Math.max(0,Math.min(1,(i/1000-lo)/(hi-lo))),g);return t};
+  const at=(y,f)=>{const gy=Math.max(0,Math.min(gh-1.001,(y+.5)/B-.5)),j=gy|0,fy=gy-j,j1=Math.min(gh-1,j+1),row=[0,1,2].map(c=>{const r=new Float32Array(gw);for(let i=0;i<gw;i++)r[i]=bg[c][j*gw+i]*(1-fy)+bg[c][j1*gw+i]*fy;return r});
+    for(let x=0;x<w;x++){const gx=Math.max(0,Math.min(gw-1.001,(x+.5)/B-.5)),i=gx|0,t=gx-i,i1=Math.min(gw-1,i+1),p=(y*w+x)*4;f(p,x,d[p]/(row[0][i]*(1-t)+row[0][i1]*t),d[p+1]/(row[1][i]*(1-t)+row[1][i1]*t),d[p+2]/(row[2][i]*(1-t)+row[2][i1]*t))}};
+  if(!fine){const T=lut(tone==='gray'?.3:.18,.9,1.15);for(let y=0;y<h;y++)at(y,(p,x,r,g,b)=>{d[p]=d[p+1]=d[p+2]=T[Math.min(1099,(r*.35+g*.45+b*.2)*1000|0)]});return im}
+  /* print finish: the page as light over paper light (200 = paper), sharpened, then everything that is not ink is made plain white */
+  const n=w*h,G=new Uint8Array(n);
+  for(let y=0;y<h;y++)at(y,(p,x,r,g,b)=>{d[p]=Math.min(255,r*200);d[p+1]=Math.min(255,g*200);d[p+2]=Math.min(255,b*200)});
+  // blocks inside a photo or a wide panel (three by three without paper) are closed to the second look
+  const first={paper,gw,B},core=new Uint8Array(gw*gh);for(let y=1;y<gh-1;y++)for(let x=1;x<gw-1;x++){let any=0;for(let b=-1;b<2;b++)for(let a=-1;a<2;a++)any|=paper[(y+b)*gw+x+a];if(!any)for(let b=-1;b<2;b++)for(let a=-1;a<2;a++)core[(y+b)*gw+x+a]=1}
+  const inside=(x,y)=>core[Math.min(first.gh-1,(y/first.B)|0)*first.gw+Math.min(first.gw-1,(x/first.B)|0)];first.gh=gh;({bg,paper,gw,gh,B}=light(im,Math.max(8,Math.round(B0/3)),inside));bg.forEach(a=>{for(let i=0;i<a.length;i++)a[i]/=200});   // again in small blocks, for the edge of a sharp shadow
+  for(let y=0;y<h;y++)at(y,(p,x,r,g,b)=>{d[p]=Math.min(255,r);d[p+1]=Math.min(255,g);d[p+2]=Math.min(255,b);G[y*w+x]=Math.min(255,r*.35+g*.45+b*.2)});
+  // colour of the ink, averaged over 3 by 3 so that the coloured fringe of black print does not count
+  const C=new Uint8Array(n);for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){const i=y*w+x;if(G[i]>196&&Math.max(d[i*4],d[i*4+1],d[i*4+2])-Math.min(d[i*4],d[i*4+1],d[i*4+2])<10)continue;let r=0,g=0,b=0;for(let j=i-w;j<=i+w;j+=w)for(let t=j-1;t<j+2;t++){r+=d[t*4];g+=d[t*4+1];b+=d[t*4+2]}C[i]=(Math.max(r,g,b)-Math.min(r,g,b))/9}
+  const R=Math.max(1,Math.round(Math.min(w,h)/1100)),k2=2*R+1,H=new Uint16Array(n),S=new Uint8Array(n);
+  for(let y=0;y<h;y++){let s=0;for(let x=-R;x<=R;x++)s+=G[y*w+Math.max(0,x)];for(let x=0;x<w;x++){H[y*w+x]=s;s+=G[y*w+Math.min(w-1,x+R+1)]-G[y*w+Math.max(0,x-R)]}}
+  for(let x=0;x<w;x++){let s=0;for(let y=-R;y<=R;y++)s+=H[Math.max(0,y)*w+x];for(let y=0;y<h;y++){const i=y*w+x,v=G[i]+.9*(G[i]-s/k2/k2);S[i]=v<0?0:v>255?255:v;s+=H[Math.min(h-1,y+R+1)*w+x]-H[Math.max(0,y-R)*w+x]}}
+  // inside a photo or panel keep the tones as they are
+  const pic=(x,y)=>!paper[((y/B)|0)*gw+((x/B)|0)]&&!first.paper[((y/first.B)|0)*first.gw+((x/first.B)|0)]||inside(x,y);
+  // ink: patches that get dark somewhere; faint smudges and paper grain never do
+  const ink=new Uint8Array(n),q=new Int32Array(n),lo=165,hi=181,tc=20,least=Math.max(4,Math.round(n/6e5));
+  for(let i=0;i<n;i++)if((S[i]<lo||C[i]>tc+6)&&!ink[i]){let a=0,b=0,dark=255,hue=0,ph=0;q[b++]=i;ink[i]=1;while(a<b){const j=q[a++],x=j%w;if(S[j]<dark)dark=S[j];if(C[j]>tc)hue++;if(b>900&&pic(x,(j/w)|0))ph++;for(let t=0;t<8;t++){const X=x+(t<3?-1:t<6?1:0),j2=j+(t<3?-1:t<6?1:0)+(t%3===0?-w:t%3===1?(t===7?w:0):w);if(X<0||X>=w||j2<0||j2>=n||ink[j2]||(S[j2]>=hi&&C[j2]<=tc))continue;ink[j2]=1;q[b++]=j2}}
+    if(!(b>=least&&dark<148||b>=least*10&&dark<lo||hue>=least*8))for(let a=0;a<b;a++)ink[q[a]]=2;else if(ph>b*.35)for(let a=0;a<b;a++)ink[q[a]]=4;else if(hue>b*.3)for(let a=0;a<b;a++)ink[q[a]]=3}
+  const T=lut(.24,.88,1.25),K=lut(.02,.93,1);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=y*w+x,p=i*4;
+    if((ink[i]===0||ink[i]===2)&&!pic(x,y)){d[p]=d[p+1]=d[p+2]=255;continue}
+    if(pic(x,y)||ink[i]===4){const f=tone==='gray'?1:0,g=Math.min(255,G[i]*1.3);for(let c=0;c<3;c++)d[p+c]=f?g:Math.min(255,d[p+c]*1.3);continue}
+    const r=d[p],g=d[p+1],b=d[p+2];
+    if(tone==='gray'||(C[i]<=tc&&ink[i]!==3))d[p]=d[p+1]=d[p+2]=T[Math.min(1099,S[i]*5)];
+    else{d[p]=K[Math.min(1099,r*5)];d[p+1]=K[Math.min(1099,g*5)];d[p+2]=K[Math.min(1099,b*5)]}}
   return im;
 }
 const isA4=p=>{const w=p.w||p.width,h=p.h||p.height;return Math.abs(Math.max(w,h)/Math.min(w,h)-A4)<.01};
@@ -445,7 +484,7 @@ async function render(d,p){
   if(p.src.byteLength>1.5e6&&!p.kept){const b=await new Promise(r=>c.toBlob(r,'image/jpeg',.88));if(b&&b.size<p.src.byteLength){p.src=await b.arrayBuffer();p.type='image/jpeg'}p.kept=1}   // camera originals would fill the phone
   if(!p.quad){const f=findQuad(c);p.quad=f||[[0,0],[1,0],[1,1],[0,1]];p.miss=!f;try{p.quad=upright(c,p.quad)}catch(e){console.warn(e)}}
   let B=null;if(d.flat!=='off')try{B=findBend(c,p.quad)}catch(e){console.warn(e)}
-  let im=clean(warp(c,p.quad,sh,B),d.tone);if(d.tone!=='raw')im=rim(im);c.width=0;
+  let im=clean(warp(c,p.quad,sh,B),d.tone,true);if(d.tone!=='raw')im=rim(im);c.width=0;
   let o=document.createElement('canvas');o.width=im.width;o.height=im.height;o.getContext('2d').putImageData(im,0,0);
   p.wide=isA4(o)&&o.width>o.height;
   if(p.wide&&(d.paper||'a4')==='a4'){   // a page printed sideways lies on upright paper, heads of the letters to the right
