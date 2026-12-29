@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="th"><head><meta charset="utf-8">
+<title>สแกนเอกสารเป็น PDF</title>
+<meta name="claude:search" content="แอปสแกนเอกสารบนมือถือ ถ่ายรูปหรือเลือกภาพ แอปตัดขอบ ดัดให้ตรง ปรับพื้นขาว แล้วเก็บเข้ารายการเอกสารแยกตามเดือนให้เอง ค้นหา ติ๊กเลือกเพื่อเซฟ PDF เซฟรูป ส่ง LINE หรือลบได้ หน้าจอสีเขียวเข้ม รายการมีภาพย่อและช่องติ๊กด้านขวา Document scanner app, camera to PDF, scan library.">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#00463c">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:light dark;--tray:light-dark(#00463c,#00241f);--on:#fff;--soft:#e6f5c8;--bg:light-dark(#fff,#0d1513);--ink:light-dark(#10201c,#eaf2ef);--mute:light-dark(#51635e,#a3b5b0);--line:light-dark(#cfdad6,#2c3d38);--act:light-dark(#00463c,#e6f5c8);--onact:light-dark(#fff,#00241f);--bad:#ff6f59}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Anuphan,"Noto Sans Thai",sans-serif;overflow-x:clip}
+button,select,input[type=text]{font:inherit;color:inherit;min-height:44px;border-radius:8px}
+button{cursor:pointer;border:0;background:none;padding:0 14px;font-weight:500}
+button:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:3px solid var(--bad);outline-offset:2px}
+[hidden]{display:none!important}
+.sr{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+#app{min-height:100%;display:flex;flex-direction:column}
+.tray{background:var(--tray);color:var(--on);padding:16px 16px 24px}
+.in{max-width:900px;margin:auto}
+h1{font-size:24px;line-height:1.2;margin:0}
+.empty{text-align:center;padding:14px 0 10px}
+.empty svg{width:min(56vw,220px);height:auto;display:block;margin:0 auto 14px}
+.empty p{margin:0 auto;max-width:30em;color:var(--soft)}
+#home{flex:1;display:flex;flex-direction:column}
+#home.none .tray{flex:1}
+#find{appearance:none;font:inherit;min-height:46px;border-radius:8px;width:100%;margin-top:12px;border:0;background:#ffffff1f;color:#fff;padding:0 14px}
+#find::placeholder{color:#e6f5c8cc}
+.lib{padding:0 16px 20px;flex:1}
+.lib h2{font-size:15px;font-weight:500;color:var(--mute);margin:18px 0 2px;display:flex;justify-content:space-between}
+.lib ul{list-style:none;margin:0;padding:0}
+.lib li{display:flex;align-items:center;border-bottom:1px solid var(--line)}
+.open{flex:1;display:flex;gap:14px;align-items:center;text-align:left;padding:12px 0;font-weight:400}
+.open i{flex:none;width:64px;height:72px;background:var(--line);display:grid;place-items:center;overflow:hidden;border-radius:4px}
+.open img{width:100%;height:100%;object-fit:cover;object-position:top}
+.open b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-weight:500;line-height:1.35;overflow-wrap:anywhere}
+.open small{font-size:14px;color:var(--mute)}
+.tick{flex:none;width:48px;height:64px;display:grid;place-items:center;cursor:pointer}
+.tick input{appearance:none;width:26px;height:26px;margin:0;border:2px solid var(--mute);border-radius:5px;display:grid;place-items:center;cursor:pointer}
+.tick input:checked{background:var(--act);border-color:var(--act)}
+.tick input:checked::after{content:"";width:7px;height:13px;border:solid var(--onact);border-width:0 3px 3px 0;transform:translateY(-2px) rotate(45deg)}
+#used{font-size:14px;color:var(--mute);margin:16px 0 0}
+</style>
+<div id="app">
+<main id="home" class="none">
+ <div class="tray"><div class="in">
+  <h1>สแกนเอกสารเป็น PDF</h1>
+  <input type="search" id="find" placeholder="ค้นหาชื่อเอกสาร" aria-label="ค้นหาชื่อเอกสาร" autocomplete="off" hidden>
+  <div class="empty" id="empty">
+  <svg viewBox="0 0 250 270" aria-hidden="true"><path d="M44 58 200 36l22 190L30 246Z" fill="#002e27"/><path d="M40 46 196 26l20 190L28 234Z" fill="#fff"/><path d="M118 36l78-10 20 190-90 8Z" fill="#eef5f1"/><g stroke="#8fa8a0" stroke-width="5" stroke-linecap="round"><path d="m62 104 112-13M60 124l118-13M59 144l122-13M57 164l84-9"/></g><path d="m96 64 46-6" stroke="#10201c" stroke-width="8" stroke-linecap="round"/><path d="M138 192c10-18 14-16 13-4s8-8 13-7 4 8 18 1" fill="none" stroke="#2456c7" stroke-width="4" stroke-linecap="round"/><path d="M40 46 196 26l20 190L28 234Z" fill="none" stroke="#ff6f59" stroke-width="3"/><g fill="#ff6f59" stroke="#fff" stroke-width="3"><circle cx="40" cy="46" r="10"/><circle cx="196" cy="26" r="10"/><circle cx="216" cy="216" r="10"/><circle cx="28" cy="234" r="10"/></g></svg>
+  <p>วางกระดาษบนพื้นสีเข้ม ถ่ายให้เห็นครบทั้ง 4 มุม แอปจะตัดขอบ ดัดให้ตรง แล้วเก็บเข้ารายการเอกสารให้เอง</p>
+  </div>
+ </div></div>
+ <div class="lib" id="libwrap" hidden><div class="in"><div id="lib"></div><p id="used"></p></div></div>
+</main>
+
+<style>
+#doc{flex:1;display:flex;flex-direction:column}
+#doc .tray{flex:1}
+.top{display:flex;align-items:center;gap:6px;margin:0 0 16px -10px}
+.top button{padding:0 6px;display:flex;align-items:center;flex:none}
+#fname{flex:1;border:0;border-bottom:1px solid #ffffff70;border-radius:0;background:none;color:#fff;font-size:18px;font-weight:500;padding:0 2px}
+svg.i{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#pages{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:18px 14px}
+#pages li{display:flex;flex-direction:column}
+.sheet{padding:0;border-radius:2px;height:auto;aspect-ratio:210/297;display:grid;place-items:center;position:relative;background:#ffffff14}
+.sheet img{max-width:100%;max-height:100%;display:block;background:#fff;box-shadow:0 6px 14px #0005}
+.sheet span{position:absolute;inset:auto 6px 6px;background:var(--bad);color:#2a0600;border-radius:4px;font-size:14px;line-height:1.3;padding:4px 6px}
+.row{display:flex;align-items:center;margin-top:4px}
+.row b{flex:1;text-align:center;font-size:15px}
+.row button{padding:0;width:44px;display:grid;place-items:center}
+.set{padding:14px 16px}
+.opts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+label{font-size:14px;color:var(--mute);display:block}
+select{width:100%;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 8px;font-size:16px}
+</style>
+<main id="doc" hidden>
+ <div class="tray"><div class="in">
+  <div class="top"><button id="back" aria-label="กลับไปรายการเอกสาร"><svg class="i" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button><input type="text" id="fname" aria-label="ชื่อเอกสาร" autocomplete="off" enterkeyhint="done"></div>
+  <ol id="pages"></ol>
+ </div></div>
+ <div class="set"><div class="in opts">
+   <label>โทนภาพ<select id="tone"><option value="color">สี พื้นขาว</option><option value="gray">ขาวดำ</option><option value="raw">ภาพเดิม</option></select></label>
+   <label>ความคมชัด<select id="qual"><option value="s">ไฟล์เล็ก</option><option value="m" selected>ปกติ</option><option value="l">คมมาก</option></select></label>
+   <label>กระดาษ<select id="paper"><option value="a4">A4</option><option value="fit">พอดีภาพ</option></select></label>
+ </div></div>
+</main>
+
+<style>
+.dock{position:sticky;bottom:0;background:var(--bg);border-top:1px solid var(--line);padding:10px 16px calc(12px + env(safe-area-inset-bottom,0px));z-index:2}
+.dock .in{display:grid;gap:10px}
+.two{display:grid;grid-template-columns:1.5fr 1fr;gap:10px}
+.main{background:var(--act);color:var(--onact);min-height:52px;font-weight:700}
+.sub{border:1.5px solid var(--act);min-height:52px}
+.acts{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:6px}
+.acts button{padding:6px 2px;min-height:60px;font-size:14px;line-height:1.25;display:grid;justify-items:center;align-content:center;gap:4px;background:light-dark(#e9f1ee,#1b2a26)}
+.acts .hot{background:var(--bad);color:#2a0600}
+#msg{margin:0;font-size:15px;color:var(--mute)}
+#msg:empty{display:none}
+#msg button{min-height:32px;text-decoration:underline;color:var(--ink)}
+</style>
+<section class="dock"><div class="in">
+ <p id="msg" role="status"></p>
+ <div class="acts" id="acts" hidden>
+  <button id="aLine" class="hot"><svg class="i" viewBox="0 0 24 24"><path d="M21 11c0 4-4 7-9 7l-5 3v-4c-2.500-1.300-4-3.500-4-6 0-4 4-7 9-7s9 3 9 7Z"/></svg>ส่ง LINE</button>
+  <button id="aPdf"><svg class="i" viewBox="0 0 24 24"><path d="M12 3v11m-5-5 5 5 5-5M4 20h16"/></svg>เซฟ PDF</button>
+  <button id="aImg"><svg class="i" viewBox="0 0 24 24"><path d="M3 5h18v14H3zm0 11 5-5 5 5 3-3 5 4M16 9h.01"/></svg>เซฟรูป</button>
+  <button id="aDel"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>ลบ</button>
+ </div>
+ <div class="two" id="shots"><button class="main" id="shoot">ถ่ายเอกสาร</button><button class="sub" id="pick">คลังภาพ</button></div>
+ <input class="sr" type="file" id="cam" accept="image/*" capture="environment" tabindex="-1" aria-label="ถ่ายเอกสาร">
+ <input class="sr" type="file" id="gal" accept="image/*" multiple tabindex="-1" aria-label="เลือกภาพ">
+</div></section>
+</div>
+
+<style>
+#line{border:0;border-radius:14px 14px 0 0;margin:auto auto 0;width:100%;max-width:560px;padding:20px 18px calc(20px + env(safe-area-inset-bottom,0px));background:var(--bg);color:var(--ink)}
+#line::backdrop{background:#000a}
+#line h2{font-size:21px;margin:0 0 4px;line-height:1.3}
+#line p{margin:0 0 14px;color:var(--mute)}
+#line button,#line a{width:100%;margin-top:10px;display:grid;place-items:center;border-radius:8px;min-height:52px;text-decoration:none;font-weight:700}
+#line a{background:#06c755;color:#00210e}
+#line ol{margin:0 0 6px;padding-left:1.3em}
+#line li{margin:6px 0}
+</style>
+<dialog id="line" aria-labelledby="lh">
+ <div id="l1"><h2 id="lh">ส่งทาง LINE เป็นแบบไหน</h2><p id="lwhat"></p>
+  <button class="main" id="lPdf">ไฟล์ PDF</button><button class="sub" id="lImg">รูปภาพ</button></div>
+ <div id="l2" hidden><h2>ไฟล์อยู่ในเครื่องแล้ว</h2>
+  <ol><li>กดเปิด LINE แล้วเลือกชื่อคนหรือกลุ่ม</li><li id="lhow"></li><li>เลือกรายการล่าสุด แล้วกดส่ง</li></ol>
+  <a id="lgo" href="https://line.me/R/nv/chat" target="_blank" rel="noopener">เปิด LINE เลือกคนส่ง</a></div>
+ <button id="lx">ปิด</button>
+</dialog>
+
+<style>
+#edit{position:fixed;inset:0;background:#00241f;color:#fff;display:flex;flex-direction:column;z-index:5}
+#stage{flex:1;position:relative;touch-action:none;overflow:hidden;margin:20px 20px 8px}
+#stage canvas,#stage svg{position:absolute;left:0;top:0}
+#stage svg{overflow:visible}
+#loupe{position:absolute;width:120px;height:120px;border-radius:50%;border:3px solid #fff;top:0;pointer-events:none}
+.bar{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:8px 12px calc(14px + env(safe-area-inset-bottom,0px));max-width:640px;width:100%;margin:auto}
+.bar button{border:1px solid #ffffff70;padding:0 4px;min-height:50px}
+.bar .ok{background:#e6f5c8;color:#00241f;border:0;font-weight:700}
+#edit p{margin:0;text-align:center;color:#e6f5c8;font-size:15px}
+</style>
+<div id="edit" role="dialog" aria-modal="true" aria-label="ปรับมุมกระดาษ" hidden>
+ <div id="stage"><canvas id="photo"></canvas><svg id="over"></svg><canvas id="loupe" width="240" height="240" hidden></canvas></div>
+ <p>ลากจุดทั้ง 4 ให้ตรงมุมกระดาษ</p>
+ <div class="bar"><button id="eCancel">ยกเลิก</button><button id="eFull">เต็มภาพ</button><button id="eRot">หมุน 90°</button><button class="ok" id="eOk">ใช้</button></div>
+</div>
+
+<script>
+{
+const $=i=>document.getElementById(i);
+const Q={s:[1240,.6],m:[1654,.8],l:[2480,.85]}, A4=297/210;   // [short side px of A4, JPEG quality]
+let docs=[], cur=null, sel=new Set(), urls=new Map(), busy=0, saving=false, chain=Promise.resolve(), dl=null, dlReady=false;
+
+/* ---------- storage: this device only, so a page survives the camera app closing it ---------- */
+const DB=new Promise(r=>{try{const q=indexedDB.open('scan-pdf',2);
+  q.onupgradeneeded=e=>{const d=q.result;(e.oldVersion<1?d.createObjectStore('p',{keyPath:'id'}):q.transaction.objectStore('p')).createIndex('d','d');d.createObjectStore('d',{keyPath:'id'})};
+  q.onsuccess=()=>{q.result.onversionchange=()=>q.result.close();r(q.result)};q.onerror=()=>r(null)}catch{r(null)}});
+const store=async(n,f)=>{const d=await DB;if(!d)return null;return new Promise(r=>{try{const t=d.transaction(n,'readwrite'),q=f(t.objectStore(n));t.oncomplete=()=>r(q&&q.result);t.onerror=t.onabort=()=>r(null)}catch{r(null)}})};
+const ls={get(k){try{return localStorage.getItem('scan-'+k)}catch{return null}},set(k,v){try{localStorage.setItem('scan-'+k,v)}catch{}}};
+
+/* ---------- image helpers ---------- */
+async function load(buf,type,max){
+  const u=URL.createObjectURL(new Blob([buf],{type}));
+  try{const im=new Image();im.src=u;await im.decode();
+    const k=Math.min(1,max/Math.max(im.naturalWidth,im.naturalHeight));
+    const c=document.createElement('canvas');c.width=Math.round(im.naturalWidth*k);c.height=Math.round(im.naturalHeight*k);
+    c.getContext('2d',{willReadFrequently:true}).drawImage(im,0,0,c.width,c.height);return c;
+  }finally{URL.revokeObjectURL(u)}
+}
+const area=q=>{let a=0;for(let i=0;i<q.length;i++){const p=q[i],n=q[(i+1)%q.length];a+=p[0]*n[1]-n[0]*p[1]}return Math.abs(a/2)};
+const cross=(o,a,b)=>(a[0]-o[0])*(b[1]-o[1])-(a[1]-o[1])*(b[0]-o[0]);
+function hull(p){p.sort((a,b)=>a[0]-b[0]||a[1]-b[1]);const h=s=>{const r=[];for(const q of s){while(r.length>1&&cross(r[r.length-2],r[r.length-1],q)<=0)r.pop();r.push(q)}r.pop();return r};return h(p).concat(h(p.slice().reverse()))}
+
+/* Find the sheet: try several brightness cuts, keep the four-sided shape with the clearest edge. */
+function findQuad(c){
+  const k=360/Math.max(c.width,c.height),w=Math.round(c.width*k),h=Math.round(c.height*k);
+  const s=document.createElement('canvas');s.width=w;s.height=h;const x=s.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(c,0,0,w,h);
+  const d=x.getImageData(0,0,w,h).data,n=w*h,m=new Float32Array(n),g=new Float32Array(n);
+  for(let i=0;i<n;i++)m[i]=Math.min(d[i*4],d[i*4+1],d[i*4+2]);
+  for(let y=0;y<h;y++)for(let X=0;X<w;X++){let t=0,e=0;for(let a=-1;a<2;a++)for(let b=-1;b<2;b++){const Y=y+a,Z=X+b;if(Y>=0&&Y<h&&Z>=0&&Z<w){t+=m[Y*w+Z];e++}}g[y*w+X]=t/e}
+  const at=(X,Y)=>g[Math.max(0,Math.min(h-1,Math.round(Y)))*w+Math.max(0,Math.min(w-1,Math.round(X)))];
+  let best=null,top=0;
+  for(let t=50;t<=225;t+=12){
+    const lab=new Uint8Array(n),st=new Int32Array(n);let big=null;
+    for(let i=0;i<n;i++)if(!lab[i]&&g[i]>t){
+      let sp=0,cnt=0;const l=new Int32Array(h).fill(w),r=new Int32Array(h).fill(-1);st[sp++]=i;lab[i]=1;
+      while(sp){const j=st[--sp],X=j%w,Y=(j-X)/w;cnt++;if(X<l[Y])l[Y]=X;if(X>r[Y])r[Y]=X;
+        if(X&&!lab[j-1]&&g[j-1]>t){lab[j-1]=1;st[sp++]=j-1}if(X<w-1&&!lab[j+1]&&g[j+1]>t){lab[j+1]=1;st[sp++]=j+1}
+        if(Y&&!lab[j-w]&&g[j-w]>t){lab[j-w]=1;st[sp++]=j-w}if(Y<h-1&&!lab[j+w]&&g[j+w]>t){lab[j+w]=1;st[sp++]=j+w}}
+      if(!big||cnt>big.cnt)big={cnt,l,r};
+    }
+    if(!big||big.cnt<n*.1)continue;
+    const pts=[];for(let y=0;y<h;y++)if(big.r[y]>=0)pts.push([big.l[y],y],[big.r[y],y]);
+    const H=hull(pts.slice()),ha=area(H);if(big.cnt/ha<.7)continue;
+    let q=H.slice();
+    while(q.length>4){let mi=0,mv=1/0;for(let i=0;i<q.length;i++){const v=Math.abs(cross(q[(i+q.length-1)%q.length],q[i],q[(i+1)%q.length]));if(v<mv){mv=v;mi=i}}q.splice(mi,1)}
+    if(q.length<4)continue;
+    // refit every side to the boundary points beside it, so a folded corner does not pull it in
+    const L=q.map((a,i)=>{const b=q[(i+1)%4],dx=b[0]-a[0],dy=b[1]-a[1],len=Math.hypot(dx,dy)||1;let N=0,sx=0,sy=0,xx=0,yy=0,xy=0;
+      for(const p of H.concat(pts)){const u=((p[0]-a[0])*dx+(p[1]-a[1])*dy)/len/len,v=Math.abs((p[0]-a[0])*dy-(p[1]-a[1])*dx)/len;if(u>.08&&u<.92&&v<4){N++;sx+=p[0];sy+=p[1];xx+=p[0]*p[0];yy+=p[1]*p[1];xy+=p[0]*p[1]}}
+      if(N<8)return[a[0],a[1],dx/len,dy/len];
+      const mx=sx/N,my=sy/N,th=.5*Math.atan2(2*(xy/N-mx*my),(xx/N-mx*mx)-(yy/N-my*my));return[mx,my,Math.cos(th),Math.sin(th)]});
+    const f=L.map((b,i)=>{const a=L[(i+3)%4],D=a[2]*b[3]-a[3]*b[2];if(Math.abs(D)<.2)return q[i];const u=((b[0]-a[0])*b[3]-(b[1]-a[1])*b[2])/D,p=[a[0]+u*a[2],a[1]+u*a[3]];return Math.hypot(p[0]-q[i][0],p[1]-q[i][1])<30?p:q[i]});
+    const fa=area(f);if(fa<n*.12)continue;
+    let con=0,cn=0,edge=0;const cx=f.reduce((a,p)=>a+p[0],0)/4,cy=f.reduce((a,p)=>a+p[1],0)/4;
+    for(let i=0;i<4;i++){const a=f[i],b=f[(i+1)%4],len=Math.hypot(b[0]-a[0],b[1]-a[1]);let nx=(b[1]-a[1])/len,ny=-(b[0]-a[0])/len;const mx=(a[0]+b[0])/2,my=(a[1]+b[1])/2;if((mx-cx)*nx+(my-cy)*ny<0){nx=-nx;ny=-ny}
+      for(let u=.06;u<.95;u+=.04){const X=a[0]+(b[0]-a[0])*u,Y=a[1]+(b[1]-a[1])*u;cn++;if(X<4||Y<4||X>w-5||Y>h-5){edge++;continue}con+=Math.max(0,Math.min(60,at(X-nx*4,Y-ny*4)-at(X+nx*4,Y+ny*4)))}}
+    if(edge/cn>.6)continue;
+    const sc=con/cn*Math.min(ha,fa)/Math.max(ha,fa)*Math.sqrt(fa/n);
+    if(sc>top){top=sc;best=f}
+  }
+  if(!best||top<5)return null;
+  const cx=best.reduce((a,p)=>a+p[0],0)/4,cy=best.reduce((a,p)=>a+p[1],0)/4;
+  best=best.slice().sort((a,b)=>Math.atan2(a[1]-cy,a[0]-cx)-Math.atan2(b[1]-cy,b[0]-cx));
+  let s0=0;best.forEach((p,i)=>{if(p[0]+p[1]<best[s0][0]+best[s0][1])s0=i});
+  return[0,1,2,3].map(i=>best[(i+s0)%4]).map(p=>[cx+(p[0]-cx)*.99+.5,cy+(p[1]-cy)*.99+.5]).map(p=>[Math.max(0,Math.min(1,p[0]/w)),Math.max(0,Math.min(1,p[1]/h))]);
+}
+
+/* Straighten: map the output rectangle back onto the four corners. */
+function warp(c,quad,short){
+  const W=c.width,H=c.height,q=quad.map(p=>[p[0]*(W-1),p[1]*(H-1)]),dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+  const a=(dist(q[0],q[1])+dist(q[3],q[2]))/2,b=(dist(q[0],q[3])+dist(q[1],q[2]))/2;
+  let r=Math.max(a,b)/Math.max(1,Math.min(a,b)),a4=r>1.25&&r<1.58;if(a4)r=A4;r=Math.min(r,6);
+  let sh=short;if(!a4)sh=Math.min(short,Math.round(short*A4/r),Math.round(Math.min(a,b)*1.2));sh=Math.max(60,sh);
+  const lo=Math.round(sh*r),w=a>b?lo:sh,h=a>b?sh:lo;
+  const[p0,p1,p2,p3]=q,sx=p0[0]-p1[0]+p2[0]-p3[0],sy=p0[1]-p1[1]+p2[1]-p3[1],x1=p1[0]-p2[0],x2=p3[0]-p2[0],y1=p1[1]-p2[1],y2=p3[1]-p2[1],D=x1*y2-x2*y1||1e-6;
+  const g=(sx*y2-x2*sy)/D,k=(x1*sy-sx*y1)/D,A=p1[0]-p0[0]+g*p1[0],B=p3[0]-p0[0]+k*p3[0],E=p1[1]-p0[1]+g*p1[1],F=p3[1]-p0[1]+k*p3[1];
+  const S=c.getContext('2d').getImageData(0,0,W,H).data,out=new ImageData(w,h),O=out.data;let o=0;
+  for(let y=0;y<h;y++){const v=(y+.5)/h;for(let x=0;x<w;x++){const u=(x+.5)/w,z=1/(g*u+k*v+1);
+    let X=(A*u+B*v+p0[0])*z,Y=(E*u+F*v+p0[1])*z;X=X<0?0:X>W-1.001?W-1.001:X;Y=Y<0?0:Y>H-1.001?H-1.001:Y;
+    const xi=X|0,yi=Y|0,fx=X-xi,fy=Y-yi,i=(yi*W+xi)*4,j=i+W*4,wa=(1-fx)*(1-fy),wb=fx*(1-fy),wc=(1-fx)*fy,wd=fx*fy;
+    O[o]=S[i]*wa+S[i+4]*wb+S[j]*wc+S[j+4]*wd;O[o+1]=S[i+1]*wa+S[i+5]*wb+S[j+1]*wc+S[j+5]*wd;O[o+2]=S[i+2]*wa+S[i+6]*wb+S[j+2]*wc+S[j+6]*wd;O[o+3]=255;o+=4}}
+  return out;
+}
+
+/* Even out light: divide by the local paper colour, then deepen the ink. */
+function clean(im,tone){
+  if(tone==='raw')return im;
+  const{width:w,height:h,data:d}=im,B=Math.max(16,Math.round(Math.min(w,h)/36)),gw=Math.ceil(w/B),gh=Math.ceil(h/B);
+  let bg=[0,1,2].map(()=>new Float32Array(gw*gh));
+  for(let j=0;j<gh;j++)for(let i=0;i<gw;i++){const hs=[new Uint16Array(256),new Uint16Array(256),new Uint16Array(256)];let n=0;
+    for(let y=j*B;y<Math.min(h,(j+1)*B);y+=2)for(let x=i*B;x<Math.min(w,(i+1)*B);x+=2){const p=(y*w+x)*4;hs[0][d[p]]++;hs[1][d[p+1]]++;hs[2][d[p+2]]++;n++}
+    for(let c=0;c<3;c++){let s=0,v=255;while(v>0&&(s+=hs[c][v])<n*.15)v--;bg[c][j*gw+i]=Math.max(v,20)}}
+  const pass=(a,R,f)=>{const r=new Float32Array(a.length);for(let j=0;j<gh;j++)for(let i=0;i<gw;i++){const v=[];for(let y=Math.max(0,j-R);y<=Math.min(gh-1,j+R);y++)for(let x=Math.max(0,i-R);x<=Math.min(gw-1,i+R);x++)v.push(a[y*gw+x]);r[j*gw+i]=f(v)}return r};
+  const mean=v=>v.reduce((a,b)=>a+b,0)/v.length;
+  bg=bg.map(a=>pass(pass(a,1,v=>v.sort((p,q)=>p-q)[Math.floor(v.length*.75)]),1,mean));
+  const lut=new Uint8ClampedArray(1100);for(let i=0;i<1100;i++){const v=i/1000,lo=tone==='gray'?.3:.18,hi=.9;let t=Math.max(0,Math.min(1,(v-lo)/(hi-lo)));lut[i]=255*Math.pow(t,1.15)}
+  for(let y=0;y<h;y++){const gy=Math.max(0,Math.min(gh-1.001,(y+.5)/B-.5)),j=gy|0,fy=gy-j,j1=Math.min(gh-1,j+1);
+    for(let x=0;x<w;x++){const gx=Math.max(0,Math.min(gw-1.001,(x+.5)/B-.5)),i=gx|0,fx=gx-i,i1=Math.min(gw-1,i+1),p=(y*w+x)*4;let r=[0,0,0];
+      const wa=(1-fx)*(1-fy),wb=fx*(1-fy),wc=(1-fx)*fy,wd=fx*fy,a=j*gw+i,b=j*gw+i1,c=j1*gw+i,e=j1*gw+i1;
+      const R=d[p]/(bg[0][a]*wa+bg[0][b]*wb+bg[0][c]*wc+bg[0][e]*wd),G=d[p+1]/(bg[1][a]*wa+bg[1][b]*wb+bg[1][c]*wc+bg[1][e]*wd),U=d[p+2]/(bg[2][a]*wa+bg[2][b]*wb+bg[2][c]*wc+bg[2][e]*wd);
+      if(tone==='gray')d[p]=d[p+1]=d[p+2]=lut[Math.min(1099,(R*.35+G*.45+U*.2)*1000|0)];
+      else{d[p]=lut[Math.min(1099,R*1000|0)];d[p+1]=lut[Math.min(1099,G*1000|0)];d[p+2]=lut[Math.min(1099,U*1000|0)]}}}
+  return im;
+}
+async function render(d,p){
+  const[sh,q]=Q[d.qual]||Q.m,c=await load(p.src,p.type,3500);
+  if(p.src.byteLength>1.5e6&&!p.kept){const b=await new Promise(r=>c.toBlob(r,'image/jpeg',.88));if(b&&b.size<p.src.byteLength){p.src=await b.arrayBuffer();p.type='image/jpeg'}p.kept=1}   // camera originals would fill the phone
+  if(!p.quad){const f=findQuad(c);p.quad=f||[[0,0],[1,0],[1,1],[0,1]];p.miss=!f}
+  const im=clean(warp(c,p.quad,sh),d.tone);c.width=0;
+  const o=document.createElement('canvas');o.width=im.width;o.height=im.height;o.getContext('2d').putImageData(im,0,0);
+  const b=await new Promise(r=>o.toBlob(r,'image/jpeg',q));if(!b)throw Error('encode');
+  p.w=o.width;p.h=o.height;o.width=0;p.out=await b.arrayBuffer();p.k=Date.now()+Math.random();
+  if(urls.has(p.id)){URL.revokeObjectURL(urls.get(p.id));urls.delete(p.id)}
+}
+
+/* ---------- PDF: each page is one JPEG on a sheet ---------- */
+function makePdf(ps,title,paper){
+  const enc=s=>Uint8Array.from(s,c=>c.charCodeAt(0)&255),parts=[],off=[];let len=0;
+  const add=x=>{const b=typeof x==='string'?enc(x):x;parts.push(b);len+=b.length},obj=(n,...x)=>{off[n]=len;add(n+' 0 obj\n');x.forEach(add);add('\nendobj\n')};
+  const hex='FEFF'+[...Array(title.length)].map((_,i)=>title.charCodeAt(i).toString(16).padStart(4,'0')).join('');
+  add('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n');
+  obj(1,'<</Type/Catalog/Pages 2 0 R>>');obj(2,`<</Type/Pages/Count ${ps.length}/Kids[${ps.map((_,i)=>4+i*3+' 0 R').join(' ')}]>>`);obj(3,`<</Title<${hex}>>>`);
+  ps.forEach((p,i)=>{const n=4+i*3,wide=p.w>p.h;let W=wide?841.89:595.28,H=wide?595.28:841.89,w,h,x=0,y=0;const r=p.w/p.h;
+    if(Math.abs((wide?r:1/r)-A4)<.01){w=W;h=H}
+    else if(paper==='fit'){if(W/H>r)W=H*r;else H=W/r;w=W;h=H}
+    else{const m=28,k=Math.min((W-2*m)/p.w,(H-2*m)/p.h);w=p.w*k;h=p.h*k;x=(W-w)/2;y=H-m-h}
+    const s=`q ${w.toFixed(2)} 0 0 ${h.toFixed(2)} ${x.toFixed(2)} ${y.toFixed(2)} cm /I Do Q`,j=new Uint8Array(p.out);
+    obj(n,`<</Type/Page/Parent 2 0 R/MediaBox[0 0 ${W.toFixed(2)} ${H.toFixed(2)}]/Resources<</XObject<</I ${n+2} 0 R>>>>/Contents ${n+1} 0 R>>`);
+    obj(n+1,`<</Length ${s.length}>>\nstream\n${s}\nendstream`);
+    obj(n+2,`<</Type/XObject/Subtype/Image/Width ${p.w}/Height ${p.h}/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length ${j.length}>>\nstream\n`,j,'\nendstream')});
+  const xr=len,N=off.length;add(`xref\n0 ${N}\n0000000000 65535 f \n`);for(let i=1;i<N;i++)add(String(off[i]).padStart(10,'0')+' 00000 n \n');
+  add(`trailer\n<</Size ${N}/Root 1 0 R/Info 3 0 R>>\nstartxref\n${xr}\n%%EOF`);
+  return new Blob(parts,{type:'application/pdf'});
+}
+
+/* ---------- screen ---------- */
+const icon={l:'<path d="m15 5-7 7 7 7"/>',r:'<path d="m9 5 7 7-7 7"/>',x:'<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>'};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),z2=n=>String(n).padStart(2,'0');
+const say=(t,b,f)=>{$('msg').textContent=t;if(b){const e=document.createElement('button');e.textContent=b;e.onclick=f;$('msg').append(' ',e)}};
+const autoName=()=>{const d=new Date(),b=`สแกน_${d.getFullYear()+543}-${z2(d.getMonth()+1)}-${z2(d.getDate())}_${z2(d.getHours())}${z2(d.getMinutes())}`;let n=b,i=2;while(docs.some(q=>q.name===n))n=b+'_'+i++;return n};
+const mb=b=>b>1048576?(b/1048576).toFixed(1)+' MB':Math.ceil(b/1024)+' KB';
+const when=t=>{const d=new Date(t);return`${d.getDate()}/${d.getMonth()+1}/${d.getFullYear()+543} ${z2(d.getHours())}:${z2(d.getMinutes())}`};
+const month=t=>new Date(t).toLocaleDateString('th-TH-u-ca-buddhist',{month:'long',year:'numeric'});
+const urlOf=(id,buf)=>{if(!urls.has(id))urls.set(id,URL.createObjectURL(new Blob([buf],{type:'image/jpeg'})));return urls.get(id)};
+const chosen=()=>cur?[cur]:docs.filter(d=>sel.has(d.id));
+
+/* A doc record holds {id,name,t,n,size,thumb,tone,qual,paper}; its pages sit in their own store and load when opened. */
+const rec=d=>{const{pages,busy,...r}=d;return r};
+const pagesOf=async d=>d.pages||((await store('p',s=>s.index('d').getAll(d.id)))||[]).filter(p=>p.out).sort((a,b)=>a.n-b.n);
+async function saveDoc(d){
+  const p=d.pages.filter(q=>q.out);d.n=p.length;d.size=p.reduce((a,q)=>a+q.out.byteLength+q.src.byteLength,0);
+  if(p[0]&&d.tk!==p[0].k){const c=await load(p[0].out,'image/jpeg',300);const b=await new Promise(r=>c.toBlob(r,'image/jpeg',.7));d.thumb=await b.arrayBuffer();d.tk=p[0].k;URL.revokeObjectURL(urls.get('t'+d.id));urls.delete('t'+d.id)}
+  const ok=await store('d',s=>s.put(rec(d)));if(ok===null)warn();
+}
+let warned=false;const warn=()=>{if(!warned){warned=true;say('เครื่องนี้เก็บรายการไว้ไม่ได้ ให้เซฟ PDF ก่อนปิดหน้านี้')}};
+
+function draw(){
+  $('home').hidden=!!cur;$('doc').hidden=!cur;
+  if(cur){
+    const ps=cur.pages;
+    $('pages').innerHTML=ps.map((p,i)=>`<li><button class="sheet" data-e="${i}" aria-label="ปรับหน้า ${i+1}">${p.out?`<img src="${urlOf(p.id,p.out)}" alt="หน้า ${i+1}">`:'กำลังปรับภาพ'}${p.miss?'<span>หาขอบไม่เจอ แตะเพื่อปรับมุม</span>':''}</button><div class="row"><button data-l="${i}" aria-label="เลื่อนหน้า ${i+1} ขึ้นก่อน" ${i?'':'disabled'}><svg class="i" viewBox="0 0 24 24">${icon.l}</svg></button><b>${i+1}</b><button data-r="${i}" aria-label="เลื่อนหน้า ${i+1} ไปหลัง" ${i<ps.length-1?'':'disabled'}><svg class="i" viewBox="0 0 24 24">${icon.r}</svg></button><button data-x="${i}" aria-label="ลบหน้า ${i+1}"><svg class="i" viewBox="0 0 24 24">${icon.x}</svg></button></div></li>`).join('');
+  }else{
+    const q=$('find').value.trim().toLowerCase(),L=docs.filter(d=>d.n&&d.name.toLowerCase().includes(q)).sort((a,b)=>b.t-a.t),any=docs.some(d=>d.n);
+    $('home').className=any?'':'none';$('empty').hidden=any;$('find').hidden=$('libwrap').hidden=!any;
+    let m='',h='';for(const d of L){const k=month(d.t);if(k!==m){h+=(m?'</ul>':'')+`<h2>${k}<span>${L.filter(e=>month(e.t)===k).length} รายการ</span></h2><ul>`;m=k}
+      h+=`<li><button class="open" data-o="${d.id}"><i>${d.thumb?`<img src="${urlOf('t'+d.id,d.thumb)}" alt="">`:''}</i><span><b>${esc(d.name)}</b><small>${when(d.t)} | ${d.n} หน้า</small></span></button><label class="tick"><input type="checkbox" data-c="${d.id}" aria-label="เลือก ${esc(d.name)}" ${sel.has(d.id)?'checked':''}></label></li>`}
+    $('lib').innerHTML=h?h+'</ul>':'<h2>ไม่พบชื่อเอกสารนี้</h2>';
+    $('used').textContent=`เก็บในเครื่องนี้ ${mb(docs.reduce((a,d)=>a+(d.size||0),0))}`;
+  }
+  bar();
+}
+function bar(){
+  const n=cur?(cur.pages.some(p=>p.out)?1:0):sel.size;$('acts').hidden=!n;$('shots').hidden=!cur&&n>0;
+  $('shoot').textContent=cur?'ถ่ายหน้าถัดไป':'ถ่ายเอกสาร';for(const i of['aLine','aPdf','aImg','aDel'])$(i).disabled=busy>0||saving;
+}
+
+/* ---------- pages in, pages processed ---------- */
+const work=(d,p,after)=>{busy++;chain=chain.then(async()=>{
+  if(!d.pages.includes(p))return;
+  try{await new Promise(r=>setTimeout(r,20));await render(d,p);p.d=d.id;if(await store('p',s=>s.put({...p}))===null)warn();await saveDoc(d);if(!warned)after&&after()}
+  catch(e){if(!p.out)d.pages=d.pages.filter(q=>q!==p);say('เปิดภาพนี้ไม่ได้ ลองใช้ภาพ JPG หรือ PNG')}
+}).finally(()=>{busy--;if(cur!==d&&!busy)d.pages=null;if(cur===d&&!d.pages.length)home();draw()});draw()};
+async function take(files){
+  const fs=[...files];if(!fs.length)return;
+  if(!cur){const d={id:'d'+Date.now(),name:autoName(),t:Date.now(),n:0,size:0,tone:ls.get('tone')||'color',qual:ls.get('qual')||'m',paper:ls.get('paper')||'a4',pages:[]};docs.push(d);show(d);try{navigator.storage.persist().catch(()=>{})}catch{}}
+  const d=cur;say('กำลังปรับภาพ');
+  for(const f of fs){let src;try{src=await f.arrayBuffer()}catch{say('อ่านภาพไม่ได้ ลองใหม่อีกครั้ง');continue}
+    const p={id:Date.now()+Math.random(),d:d.id,n:d.pages.length?Math.max(...d.pages.map(q=>q.n))+1:0,src,type:f.type||'image/jpeg'};d.pages.push(p);
+    work(d,p,()=>say(p.miss?`หน้า ${d.pages.indexOf(p)+1} หาขอบไม่เจอ แตะที่ภาพเพื่อปรับมุม`:'เก็บเข้ารายการแล้ว แตะที่ภาพเพื่อปรับมุมหรือหมุน'))}
+  if(!d.pages.length)home();
+}
+function show(d){cur=d;sel.clear();$('fname').value=d.name;for(const i of['tone','qual','paper'])$(i).value=d[i]||$(i).options[i==='qual'?1:0].value;draw();scrollTo(0,0)}
+function home(){const d=cur;cur=null;if(d){if(!d.pages.length){docs=docs.filter(q=>q!==d);store('d',s=>s.delete(d.id))}else if(!busy){for(const p of d.pages){URL.revokeObjectURL(urls.get(p.id));urls.delete(p.id)}d.pages=null}}say('');draw();scrollTo(0,0)}
+$('back').onclick=home;
+$('lib').onclick=async e=>{const b=e.target.closest('[data-o]');if(!b)return;const d=docs.find(q=>q.id===b.dataset.o);d.pages=await pagesOf(d);say('');show(d)};
+$('lib').onchange=e=>{const i=e.target.dataset.c;e.target.checked?sel.add(i):sel.delete(i);say(sel.size?`เลือกไว้ ${sel.size} รายการ`:'',sel.size?'ยกเลิก':'',()=>{sel.clear();say('');draw()});bar()};
+$('find').oninput=draw;
+$('fname').oninput=()=>{if(cur){cur.name=$('fname').value.trim()||cur.name;store('d',s=>s.put(rec(cur)))}};
+$('fname').onblur=()=>{if(cur)$('fname').value=cur.name};$('fname').onkeydown=e=>{if(e.key==='Enter')e.target.blur()};
+for(const i of['tone','qual'])$(i).onchange=()=>{const d=cur;d[i]=$(i).value;ls.set(i,d[i]);say('กำลังปรับภาพ');d.pages.forEach((p,k)=>work(d,p,()=>k===d.pages.length-1&&say('ปรับครบทุกหน้าแล้ว')))};
+$('paper').onchange=()=>{cur.paper=$('paper').value;ls.set('paper',cur.paper);saveDoc(cur)};
+$('shoot').onclick=()=>$('cam').click();$('pick').onclick=()=>$('gal').click();
+for(const i of['cam','gal'])$(i).onchange=e=>{const f=[...e.target.files];take(f);e.target.value=''};
+const swap=(i,j)=>{const P=cur.pages,a=P[i],b=P[j];[a.n,b.n]=[b.n,a.n];P[i]=b;P[j]=a;store('p',s=>{s.put({...a});return s.put({...b})});saveDoc(cur);draw()};
+$('pages').onclick=e=>{const b=e.target.closest('button');if(!b)return;const D=b.dataset,d=cur;
+  if(D.e)openEdit(d.pages[D.e]);else if(D.l)swap(+D.l,D.l-1);else if(D.r)swap(+D.r,+D.r+1);
+  else if(D.x){if(d.pages.length===1){remove([d]);return}
+    const p=d.pages.splice(+D.x,1)[0];store('p',s=>s.delete(p.id));saveDoc(d);draw();
+    say('ลบแล้ว 1 หน้า','เอากลับมา',()=>{if(cur!==d)return;d.pages.push(p);d.pages.sort((a,b)=>a.n-b.n);work(d,p,()=>say('เอากลับมาแล้ว'))})}};
+
+/* ---------- delete: marked at once, wiped after the undo window ---------- */
+const wipe=async ids=>{for(const id of ids)await store('p',s=>{const q=s.index('d').openKeyCursor(id);q.onsuccess=()=>{const c=q.result;if(c){s.delete(c.primaryKey);c.continue()}}});for(const id of ids)await store('d',s=>s.delete(id))};
+let gone=null;
+function remove(ds){
+  if(gone){clearTimeout(gone.t);wipe(gone.ids)}
+  if(cur)home();docs=docs.filter(d=>!ds.includes(d));sel.clear();ds.forEach(d=>store('d',s=>s.put({...rec(d),dead:1})));
+  const ids=ds.map(d=>d.id);gone={ids,t:setTimeout(()=>{wipe(ids);gone=null;say('')},8000)};draw();
+  say(`ลบแล้ว ${ds.length} รายการ`,'เอากลับมา',()=>{if(!gone||gone.ids!==ids)return;clearTimeout(gone.t);gone=null;docs.push(...ds);ds.forEach(d=>store('d',s=>s.put(rec(d))));say('');draw()});
+}
+$('aDel').onclick=()=>remove(chosen());
+
+/* ---------- files out ---------- */
+const safe=n=>n.replace(/\.pdf$/i,'').replace(/[\\/:*?"<>|\n]/g,'-').trim()||'สแกน';
+async function filesOf(ds,img){const out=[];for(const d of ds){const ps=(await pagesOf(d)).filter(p=>p.out),n=safe(d.name);
+  if(img)ps.forEach((p,i)=>out.push({name:n+(ps.length>1?'_หน้า'+(i+1):'')+'.jpg',data:new Blob([p.out],{type:'image/jpeg'})}));else out.push({name:n+'.pdf',data:makePdf(ps,n,d.paper)})}return out}
+const inClaude=!!window.claude;
+async function saveAll(ds,img){
+  const what=img?'รูป':'PDF';
+  if(inClaude&&!dl){say(dlReady?'หน้านี้เซฟไฟล์ไม่ได้ ลองเปิดลิงก์ใน Chrome ที่ล็อกอิน Claude':'ระบบเซฟกำลังเตรียมพร้อม รอสักครู่แล้วกดอีกครั้ง');return false}
+  saving=true;bar();let k=0,ok=false;
+  try{const fs=await filesOf(ds,img);
+    for(const f of fs){if(fs.length>1)say(`กำลังเซฟ ${k+1} จาก ${fs.length}`);
+      if(dl)await dl.save({filename:f.name,data:f.data});else{const a=document.createElement('a');a.href=URL.createObjectURL(f.data);a.download=f.name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}k++}
+    say(`เซฟ ${what} ลงเครื่องแล้ว ${k} ไฟล์`);ok=true;
+  }catch(e){const c=e&&e.code;say(c==='host_unavailable'?'แอป Claude ในเครื่องนี้เซฟไฟล์ไม่ได้ ให้เปิดลิงก์นี้ใน Chrome แทน':(k?`เซฟแล้ว ${k} ไฟล์ ที่เหลือยังไม่ได้เซฟ`:'ยังไม่ได้เซฟไฟล์ กดอีกครั้งได้')+(c&&c!=='declined'?` (${c})`:''))}
+  saving=false;bar();return ok}
+$('aPdf').onclick=()=>saveAll(chosen(),false);$('aImg').onclick=()=>saveAll(chosen(),true);
+/* Where the phone's own share menu is open to the page it is used, and LINE lists the names itself. Inside Claude it is closed, so: save, then open LINE's chats. */
+let going=[];
+$('aLine').onclick=()=>{going=chosen();$('l1').hidden=false;$('l2').hidden=true;$('lwhat').textContent=going.length>1?`${going.length} รายการ`:going[0].name;$('line').showModal()};
+async function toLine(img){
+  $('lPdf').disabled=$('lImg').disabled=true;
+  try{
+    if(!inClaude&&navigator.canShare){const fs=(await filesOf(going,img)).map(f=>new File([f.data],f.name,{type:f.data.type}));
+      if(navigator.canShare({files:fs}))try{await navigator.share({files:fs});$('line').close();return}catch(e){if(e.name==='AbortError')return}}
+    if(await saveAll(going,img)){$('lhow').textContent=img?'ในแชต กดไอคอนรูปภาพ':'ในแชต กด + แล้วเลือก ไฟล์';$('l1').hidden=true;$('l2').hidden=false}else $('line').close();
+  }finally{$('lPdf').disabled=$('lImg').disabled=false}
+}
+$('lPdf').onclick=()=>toLine(false);$('lImg').onclick=()=>toLine(true);$('lx').onclick=()=>$('line').close();
+
+/* ---------- corner editor ---------- */
+let ed=null;
+async function openEdit(p){
+  if(!p||!p.quad)return;let c;try{c=await load(p.src,p.type,1600)}catch{say('เปิดภาพนี้ไม่ได้');return}
+  ed={p,c,q:p.quad.map(a=>a.slice()),drag:-1,turn:0};$('edit').hidden=false;history.scrollRestoration='manual';layout();$('eOk').focus({preventScroll:true})}
+function layout(){if(!ed)return;const W=$('stage').clientWidth,H=$('stage').clientHeight,k=Math.min(W/ed.c.width,H/ed.c.height),w=ed.c.width*k,h=ed.c.height*k,l=(W-w)/2,t=(H-h)/2,dp=Math.min(2,devicePixelRatio||1);
+  Object.assign(ed,{w,h,l,t});const v=$('photo');v.width=w*dp;v.height=h*dp;v.style.cssText=`left:${l}px;top:${t}px;width:${w}px;height:${h}px`;v.getContext('2d').drawImage(ed.c,0,0,v.width,v.height);
+  $('over').setAttribute('width',w);$('over').setAttribute('height',h);$('over').style.left=l+'px';$('over').style.top=t+'px';lines()}
+function lines(){const P=ed.q.map(a=>[a[0]*ed.w,a[1]*ed.h]);const m=[(P[0][0]+P[1][0])/2,(P[0][1]+P[1][1])/2];
+  $('over').innerHTML=`<path fill="#00241f" fill-opacity=".55" fill-rule="evenodd" d="M0 0H${ed.w}V${ed.h}H0ZM${P.map(a=>a.join(' ')).join('L')}Z"/><path d="M${P.map(a=>a.join(' ')).join('L')}Z" fill="none" stroke="#ff6f59" stroke-width="3"/>${P.map(a=>`<circle cx="${a[0]}" cy="${a[1]}" r="13" fill="#ff6f59" fill-opacity=".75" stroke="#fff" stroke-width="3"/>`).join('')}<rect x="${m[0]-28}" y="${m[1]-14}" width="56" height="28" rx="14" fill="#e6f5c8"/><text x="${m[0]}" y="${m[1]+5}" text-anchor="middle" font-size="14" font-weight="700" fill="#00241f">ด้านบน</text>`}
+function loupe(){const L=$('loupe'),x=L.getContext('2d'),q=ed.q[ed.drag],s=ed.c.width/ed.w*40,X=q[0]*ed.c.width,Y=q[1]*ed.c.height;L.hidden=false;
+  L.style.left=q[0]*ed.w+ed.l<$('stage').clientWidth/2?'auto':'0';L.style.right=q[0]*ed.w+ed.l<$('stage').clientWidth/2?'0':'auto';
+  x.fillStyle='#00241f';x.fillRect(0,0,240,240);x.drawImage(ed.c,X-s/2,Y-s/2,s,s,0,0,240,240);x.strokeStyle='#ff6f59';x.lineWidth=3;x.beginPath();x.moveTo(120,60);x.lineTo(120,180);x.moveTo(60,120);x.lineTo(180,120);x.stroke()}
+const st=$('stage'),pos=e=>{const r=st.getBoundingClientRect();return[(e.clientX-r.left-ed.l)/ed.w,(e.clientY-r.top-ed.t)/ed.h]};
+st.onpointerdown=e=>{if(!ed)return;const m=pos(e);let b=-1,d=70;ed.q.forEach((q,i)=>{const v=Math.hypot((q[0]-m[0])*ed.w,(q[1]-m[1])*ed.h);if(v<d){d=v;b=i}});if(b<0)return;ed.drag=b;ed.off=[ed.q[b][0]-m[0],ed.q[b][1]-m[1]];st.setPointerCapture(e.pointerId);loupe()};
+st.onpointermove=e=>{if(!ed||ed.drag<0)return;const m=pos(e);ed.q[ed.drag]=[0,1].map(i=>Math.max(0,Math.min(1,m[i]+ed.off[i])));lines();loupe()};
+st.onpointerup=st.onpointercancel=()=>{if(ed)ed.drag=-1;$('loupe').hidden=true};
+const shut=()=>{$('edit').hidden=true;ed=null};
+$('eCancel').onclick=shut;$('eFull').onclick=()=>{ed.q=[[0,0],[1,0],[1,1],[0,1]];ed.turn=0;lines()};
+$('eRot').onclick=()=>{ed.q=[ed.q[3],ed.q[0],ed.q[1],ed.q[2]];lines()};   // the side marked "top" moves round
+$('eOk').onclick=()=>{const s=ed.q.map((a,i)=>cross(a,ed.q[(i+1)%4],ed.q[(i+2)%4])),good=s.every(v=>v>0)||s.every(v=>v<0);
+  if(!good){document.querySelector('#edit p').textContent='เส้นไขว้กันอยู่ ลากจุดให้เป็นสี่เหลี่ยมก่อน';return}
+  document.querySelector('#edit p').textContent='ลากจุดทั้ง 4 ให้ตรงมุมกระดาษ';const p=ed.p;p.quad=ed.q;p.miss=false;shut();say('กำลังปรับภาพ');work(cur,p,()=>say('ปรับหน้านี้แล้ว'))};
+addEventListener('keydown',e=>{if(e.key==='Escape'&&ed)shut()});
+const ro=new ResizeObserver(()=>layout());ro.observe(st);
+
+/* ---------- start ---------- */
+draw();
+(async()=>{const all=await store('d',s=>s.getAll())||[];wipe(all.filter(d=>d.dead).map(d=>d.id));docs=all.filter(d=>!d.dead).concat(docs);
+  // pages kept by the first version of this page belong to no document yet
+  const old=(await store('p',s=>s.getAll())||[]).filter(p=>!p.d&&p.out).sort((a,b)=>a.n-b.n);
+  if(old.length){const d={id:'d'+Math.floor(old[0].id),name:ls.get('name')||autoName(),t:Math.floor(old[0].id),tone:ls.get('tone')||'color',qual:ls.get('qual')||'m',paper:ls.get('paper')||'a4',pages:old};
+    for(const p of old){p.d=d.id;p.k=p.id;await store('p',s=>s.put({...p}))}await saveDoc(d);d.pages=null;docs.push(d)}
+  draw()})();
+(async()=>{try{dl=window.claude&&claude.use?await claude.use('downloads'):null}catch{}dlReady=true})();
+}
+</script>
+<script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{})</script>
+</body></html>
