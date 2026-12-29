@@ -1,7 +1,8 @@
 {
  "id": "./",
- "name": "สแกนเอกสารเป็น PDF",
- "short_name": "สแกน PDF",
+ "name": "Skt. Scan",
+ "short_name": "Skt. Scan",
+ "description": "สแกนเอกสารเป็น PDF",
  "lang": "th",
  "start_url": "./",
  "scope": "./",

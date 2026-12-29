@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="th"><head><meta charset="utf-8">
-<title>สแกนเอกสารเป็น PDF</title>
-<meta name="claude:search" content="แอปสแกนเอกสารบนมือถือ ถ่ายรูปหรือเลือกภาพ แอปตัดขอบ ดัดให้ตรง ปรับพื้นขาว แล้วเก็บเข้ารายการเอกสารแยกตามเดือนให้เอง ค้นหา ติ๊กเลือกเพื่อเซฟ PDF เซฟรูป ส่ง LINE หรือลบได้ หน้าจอสีเขียวเข้ม รายการมีภาพย่อและช่องติ๊กด้านขวา Document scanner app, camera to PDF, scan library.">
+<title>Skt. Scan</title>
+<meta name="claude:search" content="Skt. Scan แอปสแกนเอกสารเป็น PDF บนมือถือ ถ่ายรูปหรือเลือกภาพ แอปตัดขอบ ดัดให้ตรง ปรับพื้นขาว แล้วเก็บเข้ารายการเอกสารแยกตามเดือนให้เอง ค้นหา ติ๊กเลือกเพื่อเซฟ PDF เซฟรูป ส่ง LINE หรือลบได้ หน้าจอสีเขียวเข้ม รายการมีภาพย่อและช่องติ๊กด้านขวา Document scanner app, camera to PDF, scan library.">
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#00463c">
 <link rel="manifest" href="manifest.webmanifest">
@@ -29,6 +29,8 @@ button:disabled{opacity:.4;cursor:default}
 .tray{background:var(--tray);color:var(--on);padding:16px 16px 24px}
 .in{max-width:900px;margin:auto}
 h1{font-size:24px;line-height:1.2;margin:0}
+.brand{font-size:34px;font-weight:700;line-height:1.1;letter-spacing:-.01em}
+.tag{margin:2px 0 0;font-size:16px;color:var(--soft)}
 .empty{text-align:center;padding:14px 0 10px}
 .empty svg{width:min(56vw,220px);height:auto;display:block;margin:0 auto 14px}
 .empty p{margin:0 auto;max-width:30em;color:var(--soft)}
@@ -54,7 +56,7 @@ h1{font-size:24px;line-height:1.2;margin:0}
 <div id="app">
 <main id="home" class="none">
  <div class="tray"><div class="in">
-  <h1>สแกนเอกสารเป็น PDF</h1>
+  <h1 class="brand">Skt. Scan</h1><p class="tag">สแกนเอกสารเป็น PDF</p>
   <input type="search" id="find" placeholder="ค้นหาชื่อเอกสาร" aria-label="ค้นหาชื่อเอกสาร" autocomplete="off" hidden>
   <div class="empty" id="empty">
   <svg viewBox="0 0 250 270" aria-hidden="true"><path d="M44 58 200 36l22 190L30 246Z" fill="#002e27"/><path d="M40 46 196 26l20 190L28 234Z" fill="#fff"/><path d="M118 36l78-10 20 190-90 8Z" fill="#eef5f1"/><g stroke="#8fa8a0" stroke-width="5" stroke-linecap="round"><path d="m62 104 112-13M60 124l118-13M59 144l122-13M57 164l84-9"/></g><path d="m96 64 46-6" stroke="#10201c" stroke-width="8" stroke-linecap="round"/><path d="M138 192c10-18 14-16 13-4s8-8 13-7 4 8 18 1" fill="none" stroke="#2456c7" stroke-width="4" stroke-linecap="round"/><path d="M40 46 196 26l20 190L28 234Z" fill="none" stroke="#ff6f59" stroke-width="3"/><g fill="#ff6f59" stroke="#fff" stroke-width="3"><circle cx="40" cy="46" r="10"/><circle cx="196" cy="26" r="10"/><circle cx="216" cy="216" r="10"/><circle cx="28" cy="234" r="10"/></g></svg>
