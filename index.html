@@ -296,7 +296,7 @@ function textRows(ink,w,h){const out=[],g=Math.round(w/42);
       if(tot<12)continue;   // base line: the row where the ink stops most sharply
       let bi=-1,bv=0;const dr=[];for(let y=1;y<p.length;y++){const v=(p[y-1]+(y>1?p[y-2]:0))-(p[y]+(y+1<p.length?p[y+1]:0));dr.push(v);if(v>bv){bv=v;bi=y}}
       if(bi<0)continue;const l=dr[bi-2]||0,r=dr[bi]||0,q=l-2*bv+r;s.push([c.x0+Math.min(L-1,a+W/2),t+bi+(q?Math.max(-.5,Math.min(.5,.5*(l-r)/q)):0)])}
-    const k=tidy(s,1.5);if(k&&k.length>=5&&k.length>s.length*.55)out.push({s:k,w:1})}
+    const k=tidy(s,1.5);if(k&&k.length>=5&&k.length>s.length*.55)out.push({s:k,w:1,x0:c.x0,x1:c.x1})}
   return out}
 /* least squares with a bending penalty; each row has its own free height, removed by subtracting row means */
 function solve(rows,lam){const A=new Float64Array(MM*MM),b=new Float64Array(MM);
@@ -344,6 +344,34 @@ function findBend(c,quad){
       if(j<20&&(evalAt(F,u,v+.05)-f)/.05<-.45)return B;if(i<20&&(evalAt(G,u+.05,v)-g)/.05<-.45)return B}
     B=N}
   return B}
+/* ---------- turn the page so its text reads upright ---------- */
+function upright(c,quad){
+  const turn=(q,n)=>{for(;n>0;n--)q=[q[3],q[0],q[1],q[2]];return q};
+  const inkOf=q=>{const im=clean(warp(c,q,900),'gray'),w=im.width,h=im.height,k=new Uint8Array(w*h),e=Math.round(w*.012);
+    for(let y=e;y<h-e;y++)for(let x=e;x<w-e;x++)k[y*w+x]=im.data[(y*w+x)*4]<150?1:0;
+    const H=rules(k,w,h,w*.09),V=rules(flip(k,w,h),h,w,w*.1);for(const px of H.wipe)for(const j of px)k[j]=0;for(const px of V.wipe)for(const j of px){const x=j%h;k[x*w+(j-x)/h]=0}return{k,w,h}};
+  // Thai vowels and tone marks, like Latin ascenders, put more ink above the letters than below them
+  const votes=({k,w,h},rows)=>{let up=0,down=0;
+    for(const{s}of rows){const R=Math.round(h/28),P=new Float32Array(2*R+1);let i=0;
+      for(let x=Math.ceil(s[0][0]);x<=s[s.length-1][0];x++){while(i<s.length-2&&x>s[i+1][0])i++;const a=s[i],b=s[i+1],m=Math.round(a[1]+(b[1]-a[1])*(x-a[0])/Math.max(1,b[0]-a[0]));
+        for(let d=-R;d<=R;d++){const y=m+d;if(y>=0&&y<h&&k[y*w+x])P[d+R]++}}
+      let mx=0;for(const v of P)mx=Math.max(mx,v);let pk=0;for(let d=R-Math.round(R*.6);d<=R+Math.round(R*.6);d++)if(P[d]>P[pk])pk=d;
+      let t=pk,b=pk;const on=[...P].filter(v=>v>mx*.15).sort((a,b)=>a-b),lim=(on[Math.floor(on.length*.65)]||mx)*.5;while(t>0&&(P[t-1]>lim||P[t-2]>lim))t--;while(b<2*R&&(P[b+1]>lim||P[b+2]>lim))b++;
+      const z=Math.max(3,Math.round((b-t+1)*.55));let A=0,B=0;for(let d=2;d<=z+1;d++){A+=P[t-d]||0;B+=P[b+d]||0}
+      if(A+B<P[pk]*.15)continue;const v=(A-B)/(A+B),W=Math.sqrt(s[s.length-1][0]-s[0][0]);if(v>.12)up+=W*v;else if(v<-.12)down-=W*v}
+    // rows start on one margin and end raggedly
+    if(rows.length>4){const near=a=>{let b=0;for(const v of a){const n=a.filter(q=>Math.abs(q-v)<w*.012).length;if(n>b)b=n}return b/a.length},e=(near(rows.map(o=>o.x0))-near(rows.map(o=>o.x1)))*Math.sqrt(w)*rows.length*.25;if(e>0)up+=e;else down-=e}
+    return[up,down]};
+  // letters sit closer to the next letter in their row than to the row below
+  const along=({k,w,h})=>{let L=comps(k,w,h).map(c=>({x0:c.x0,x1:c.x1,y0:c.y0,y1:c.y1,s:Math.max(c.x1-c.x0,c.y1-c.y0)+1})).filter(c=>c.s>4&&c.s<w*.08);if(L.length<12)return[0,0];
+    const m=L.map(c=>c.s).sort((a,b)=>a-b)[L.length>>1];L=L.filter(c=>c.s>m*.65&&c.s<m*3);if(L.length>2500)L=L.slice(0,2500);
+    const gap=(a,b,p,q)=>{const over=Math.min(a[p+1],b[p+1])-Math.max(a[p+0],b[p+0])+1;if(over<.5*Math.min(a[p+1]-a[p+0],b[p+1]-b[p+0]))return 1e9;const g=b[q+0]-a[q+1];return g<-2?1e9:g};
+    let H=0,V=0;for(const a of L){let x=1e9,y=1e9;for(const b of L)if(a!==b){x=Math.min(x,gap(a,b,'y','x'));y=Math.min(y,gap(a,b,'x','y'))}if(Math.min(x,y)>m*1.5)continue;if(x<y-1)H++;else if(y<x-1)V++}return[H,V]};
+  let p=inkOf(quad),rows=textRows(p.k,p.w,p.h),n=0;const[ah,av]=along(p);
+  if(av>10&&av>ah*1.5){n=1;quad=turn(quad,1);p=inkOf(quad);rows=textRows(p.k,p.w,p.h)}
+  const[u,d]=votes(p,rows);if(self.upLog)self.upLog.push([ah,av,n,rows.length,Math.round(u),Math.round(d)]);
+  return n?(d>u?turn(quad,2):quad):(rows.length>3&&d>u*2.5?turn(quad,2):quad)}
+
 /* desk slivers left along the rim */
 function rim(im){const{width:w,height:h,data:d}=im,b=Math.round(w*.03),st=[],seen=new Uint8Array(w*h),push=(x,y)=>{if(x<0||y<0||x>=w||y>=h||(x>=b&&y>=b&&x<w-b&&y<h-b))return;const i=y*w+x;if(seen[i]||Math.min(d[i*4],d[i*4+1],d[i*4+2])>236)return;seen[i]=1;st.push(i)};
   for(let x=0;x<w;x++){push(x,0);push(x,h-1)}for(let y=0;y<h;y++){push(0,y);push(w-1,y)}
@@ -374,7 +402,7 @@ function clean(im,tone){
 async function render(d,p){
   const[sh,q]=Q[d.qual]||Q.m,c=await load(p.src,p.type,3500);
   if(p.src.byteLength>1.5e6&&!p.kept){const b=await new Promise(r=>c.toBlob(r,'image/jpeg',.88));if(b&&b.size<p.src.byteLength){p.src=await b.arrayBuffer();p.type='image/jpeg'}p.kept=1}   // camera originals would fill the phone
-  if(!p.quad){const f=findQuad(c);p.quad=f||[[0,0],[1,0],[1,1],[0,1]];p.miss=!f}
+  if(!p.quad){const f=findQuad(c);p.quad=f||[[0,0],[1,0],[1,1],[0,1]];p.miss=!f;try{p.quad=upright(c,p.quad)}catch(e){console.warn(e)}}
   let B=null;if(d.flat!=='off')try{B=findBend(c,p.quad)}catch(e){console.warn(e)}
   let im=clean(warp(c,p.quad,sh,B),d.tone);if(d.tone!=='raw')im=rim(im);c.width=0;
   const o=document.createElement('canvas');o.width=im.width;o.height=im.height;o.getContext('2d').putImageData(im,0,0);
