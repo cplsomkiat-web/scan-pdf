@@ -247,6 +247,29 @@ function findQuad(c){
   return[0,1,2,3].map(i=>best[(i+s0)%4]).map(p=>[cx+(p[0]-cx)*.99+.5,cy+(p[1]-cy)*.99+.5]).map(p=>[Math.max(0,Math.min(1,p[0]/w)),Math.max(0,Math.min(1,p[1]/h))]);
 }
 
+/* Second look at the four sides: along each one, find where bright paper gives way to something darker, and lay a line through the places that agree. */
+function snap(c,quad){
+  const k=Math.min(1,900/Math.max(c.width,c.height)),w=Math.round(c.width*k),h=Math.round(c.height*k),s=document.createElement('canvas');s.width=w;s.height=h;const x=s.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(c,0,0,w,h);
+  const d=x.getImageData(0,0,w,h).data,at=(X,Y,o)=>{X=Math.round(X);Y=Math.round(Y);if(X<0||Y<0||X>=w||Y>=h)return -1;return d[(Y*w+X)*4+o]};
+  const q=quad.map(p=>[p[0]*w,p[1]*h]),cx=(q[0][0]+q[1][0]+q[2][0]+q[3][0])/4,cy=(q[0][1]+q[1][1]+q[2][1]+q[3][1])/4,reach=Math.round(Math.max(w,h)*.1),B=5,F=13;
+  const sides=q.map((a,i)=>{const b=q[(i+1)%4],len=Math.hypot(b[0]-a[0],b[1]-a[1])||1,tx=(b[0]-a[0])/len,ty=(b[1]-a[1])/len;let nx=ty,ny=-tx;if(((a[0]+b[0])/2-cx)*nx+((a[1]+b[1])/2-cy)*ny<0){nx=-nx;ny=-ny}
+    const P=[];for(let n=0;n<70;n++){const u=len*(.03+.94*n/69),X=a[0]+tx*u,Y=a[1]+ty*u,line=[];
+      for(let e=-reach-F;e<=reach+F;e++){let r=0,g=0,l=0,m=0;for(let t=-3;t<=3;t+=3){const X1=X+nx*e+tx*t,Y1=Y+ny*e+ty*t,v=at(X1,Y1,0);if(v<0)continue;r+=v;g+=at(X1,Y1,1);l+=at(X1,Y1,2);m++}line.push(m?[r/m,g/m,l/m]:null)}
+      const c=[];for(let e=B;e<line.length-B;e++){let inn=[0,0,0],out=[0,0,0],far=[0,0,0],m=0,bad=false;for(let t=1;t<=B;t++){const I=line[e-t],O=line[e+t];if(!I||!O){bad=true;break}for(let j=0;j<3;j++){inn[j]+=I[j];out[j]+=O[j]}}if(bad)continue;for(let t=B+1;t<=F;t++){const O=line[e+t];if(O){m++;for(let j=0;j<3;j++)far[j]+=O[j]}}if(m<3)far=out.slice(),m=B;
+        const drop=Math.max(...inn.map((v,j)=>{const f=far[j]*B/m;return Math.min((v-out[j])/(v+out[j]+40),(v-f)/(v+f+40))}));   // a ruled line is dark only for a moment, the table stays dark
+        if(drop>.035)c.push([e-reach-F,drop])}
+      for(const[e,v]of c.sort((p,r)=>r[1]-p[1]).filter((p,i,L)=>L.slice(0,i).every(r=>Math.abs(r[0]-p[0])>4)).slice(0,3))P.push([u,e,Math.min(v,.2),n])}
+    let best=null,top=0;const go=(e0,sl)=>{let sc=0,on=new Set();for(const p of P){const v=Math.abs(p[1]-e0-sl*(p[0]-len/2));if(v<2&&!on.has(p[3])){on.add(p[3]);sc+=.5+p[2]*5}}sc*=1-.25*Math.min(1,Math.abs(e0)/reach);if(sc>top){top=sc;best=[e0,sl,on.size]}};
+    for(let i=0;i<P.length;i+=2)for(let j=i+1;j<P.length;j+=3){const du=P[j][0]-P[i][0];if(Math.abs(du)<len*.3)continue;const sl=(P[j][1]-P[i][1])/du;if(Math.abs(sl)<.24)go(P[i][1]+sl*(len/2-P[i][0]),sl)}
+    if(!best||best[2]<30)return{a,t:[tx,ty]};   // no clear edge: keep the first guess
+    let N=0,su=0,se=0,uu=0,ue=0;for(const p of P)if(Math.abs(p[1]-best[0]-best[1]*(p[0]-len/2))<2.5){N++;su+=p[0];se+=p[1];uu+=p[0]*p[0];ue+=p[0]*p[1]}
+    const sl=(ue-su*se/N)/(uu-su*su/N||1),e0=(se-sl*su)/N-.6;const near=Math.max(w,h)*.017;if(Math.abs(e0)<near&&Math.abs(e0+sl*len)<near)return{a,t:[tx,ty]};   // the first guess was right: a curled sheet keeps its own corners
+    return{a:[a[0]+nx*e0,a[1]+ny*e0],t:[tx+nx*sl,ty+ny*sl]}});
+  const out=sides.map((B1,i)=>{const A=sides[(i+3)%4],D=A.t[0]*B1.t[1]-A.t[1]*B1.t[0];if(Math.abs(D)<.2)return q[i];const u=((B1.a[0]-A.a[0])*B1.t[1]-(B1.a[1]-A.a[1])*B1.t[0])/D;return[A.a[0]+u*A.t[0],A.a[1]+u*A.t[1]]});
+  if(out.some((p,i)=>Math.hypot(p[0]-q[i][0],p[1]-q[i][1])>reach*1.6))return quad;
+  return out.map(p=>[Math.max(0,Math.min(1,p[0]/w)),Math.max(0,Math.min(1,p[1]/h))]);
+}
+
 /* Straighten: map the output rectangle back onto the four corners. */
 function warp(c,quad,short,Z){
   const W=c.width,H=c.height,q=quad.map(p=>[p[0]*(W-1),p[1]*(H-1)]),dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
@@ -482,7 +505,7 @@ const isA4=p=>{const w=p.w||p.width,h=p.h||p.height;return Math.abs(Math.max(w,h
 async function render(d,p){
   const[sh,q]=Q[d.qual]||Q.m,c=await load(p.src,p.type,3500);
   if(p.src.byteLength>1.5e6&&!p.kept){const b=await new Promise(r=>c.toBlob(r,'image/jpeg',.88));if(b&&b.size<p.src.byteLength){p.src=await b.arrayBuffer();p.type='image/jpeg'}p.kept=1}   // camera originals would fill the phone
-  if(!p.quad){const f=findQuad(c);p.quad=f||[[0,0],[1,0],[1,1],[0,1]];p.miss=!f;try{p.quad=upright(c,p.quad)}catch(e){console.warn(e)}}
+  if(!p.quad){let f=findQuad(c);if(f)try{f=snap(c,f)}catch(e){console.warn(e)}p.quad=f||[[0,0],[1,0],[1,1],[0,1]];p.miss=!f;try{p.quad=upright(c,p.quad)}catch(e){console.warn(e)}}
   let B=null;if(d.flat!=='off')try{B=findBend(c,p.quad)}catch(e){console.warn(e)}
   let im=clean(warp(c,p.quad,sh,B),d.tone,true);if(d.tone!=='raw')im=rim(im);c.width=0;
   let o=document.createElement('canvas');o.width=im.width;o.height=im.height;o.getContext('2d').putImageData(im,0,0);
