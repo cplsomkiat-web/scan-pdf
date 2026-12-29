@@ -29,8 +29,10 @@ button:disabled{opacity:.4;cursor:default}
 .tray{background:var(--tray);color:var(--on);padding:16px 16px 24px}
 .in{max-width:900px;margin:auto}
 h1{font-size:24px;line-height:1.2;margin:0}
-.brand{font-size:34px;font-weight:700;line-height:1.1;letter-spacing:-.01em}
-.tag{margin:2px 0 0;font-size:16px;color:var(--soft)}
+.head{display:flex;align-items:center;gap:14px}
+.head svg{flex:none;width:54px;height:54px}
+.brand{font-size:24px;font-weight:700;line-height:1.15}
+.tag{margin:1px 0 0;font-size:18px;line-height:1.35;width:max-content;transform:scaleX(1.12);transform-origin:left;color:var(--soft)}
 .empty{text-align:center;padding:14px 0 10px}
 .empty svg{width:min(56vw,220px);height:auto;display:block;margin:0 auto 14px}
 .empty p{margin:0 auto;max-width:30em;color:var(--soft)}
@@ -56,7 +58,8 @@ h1{font-size:24px;line-height:1.2;margin:0}
 <div id="app">
 <main id="home" class="none">
  <div class="tray"><div class="in">
-  <h1 class="brand">Skt. Scan</h1><p class="tag">สแกนเอกสารเป็น PDF</p>
+  <div class="head"><svg viewBox="0 0 56 56" aria-hidden="true"><path d="M16 9h17l8 8v30H16Z" fill="#fff"/><path d="M33 9v8h8Z" fill="#b9cfc8"/><path d="M21 22h11M21 38h15M21 43h9" stroke="#8fa8a0" stroke-width="2.6" stroke-linecap="round"/><path d="M4 15V4h11M41 4h11v11M52 41v11H41M15 52H4V41" fill="none" stroke="#e6f5c8" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M6 30h44" stroke="#ff6f59" stroke-width="4" stroke-linecap="round"/></svg>
+   <div><h1 class="brand">Skt. Scan</h1><p class="tag">สแกนเอกสารเป็น PDF</p></div></div>
   <input type="search" id="find" placeholder="ค้นหาชื่อเอกสาร" aria-label="ค้นหาชื่อเอกสาร" autocomplete="off" hidden>
   <div class="empty" id="empty">
   <svg viewBox="0 0 250 270" aria-hidden="true"><path d="M44 58 200 36l22 190L30 246Z" fill="#002e27"/><path d="M40 46 196 26l20 190L28 234Z" fill="#fff"/><path d="M118 36l78-10 20 190-90 8Z" fill="#eef5f1"/><g stroke="#8fa8a0" stroke-width="5" stroke-linecap="round"><path d="m62 104 112-13M60 124l118-13M59 144l122-13M57 164l84-9"/></g><path d="m96 64 46-6" stroke="#10201c" stroke-width="8" stroke-linecap="round"/><path d="M138 192c10-18 14-16 13-4s8-8 13-7 4 8 18 1" fill="none" stroke="#2456c7" stroke-width="4" stroke-linecap="round"/><path d="M40 46 196 26l20 190L28 234Z" fill="none" stroke="#ff6f59" stroke-width="3"/><g fill="#ff6f59" stroke="#fff" stroke-width="3"><circle cx="40" cy="46" r="10"/><circle cx="196" cy="26" r="10"/><circle cx="216" cy="216" r="10"/><circle cx="28" cy="234" r="10"/></g></svg>
