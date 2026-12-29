@@ -80,7 +80,7 @@ svg.i{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke
 .row b{flex:1;text-align:center;font-size:15px}
 .row button{padding:0;width:44px;display:grid;place-items:center}
 .set{padding:14px 16px}
-.opts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.opts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 label{font-size:14px;color:var(--mute);display:block}
 select{width:100%;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 8px;font-size:16px}
 </style>
@@ -91,6 +91,7 @@ select{width:100%;border:1px solid var(--line);background:var(--bg);color:var(--
  </div></div>
  <div class="set"><div class="in opts">
    <label>โทนภาพ<select id="tone"><option value="color">สี พื้นขาว</option><option value="gray">ขาวดำ</option><option value="raw">ภาพเดิม</option></select></label>
+   <label>เส้นและข้อความ<select id="flat"><option value="on">ดัดให้ตรง</option><option value="off">ตามภาพเดิม</option></select></label>
    <label>ความคมชัด<select id="qual"><option value="s">ไฟล์เล็ก</option><option value="m" selected>ปกติ</option><option value="l">คมมาก</option></select></label>
    <label>กระดาษ<select id="paper"><option value="a4">A4</option><option value="fit">พอดีภาพ</option></select></label>
  </div></div>
@@ -231,7 +232,7 @@ function findQuad(c){
 }
 
 /* Straighten: map the output rectangle back onto the four corners. */
-function warp(c,quad,short){
+function warp(c,quad,short,Z){
   const W=c.width,H=c.height,q=quad.map(p=>[p[0]*(W-1),p[1]*(H-1)]),dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
   const a=(dist(q[0],q[1])+dist(q[3],q[2]))/2,b=(dist(q[0],q[3])+dist(q[1],q[2]))/2;
   let r=Math.max(a,b)/Math.max(1,Math.min(a,b)),a4=r>1.25&&r<1.58;if(a4)r=A4;r=Math.min(r,6);
@@ -240,12 +241,113 @@ function warp(c,quad,short){
   const[p0,p1,p2,p3]=q,sx=p0[0]-p1[0]+p2[0]-p3[0],sy=p0[1]-p1[1]+p2[1]-p3[1],x1=p1[0]-p2[0],x2=p3[0]-p2[0],y1=p1[1]-p2[1],y2=p3[1]-p2[1],D=x1*y2-x2*y1||1e-6;
   const g=(sx*y2-x2*sy)/D,k=(x1*sy-sx*y1)/D,A=p1[0]-p0[0]+g*p1[0],B=p3[0]-p0[0]+k*p3[0],E=p1[1]-p0[1]+g*p1[1],F=p3[1]-p0[1]+k*p3[1];
   const S=c.getContext('2d').getImageData(0,0,W,H).data,out=new ImageData(w,h),O=out.data;let o=0;
-  for(let y=0;y<h;y++){const v=(y+.5)/h;for(let x=0;x<w;x++){const u=(x+.5)/w,z=1/(g*u+k*v+1);
+  const cu=Z&&Array.from({length:w},(_,x)=>cell((x+.5)/w,NX)),f=new Float64Array(MX),e=new Float64Array(MX);
+  for(let y=0;y<h;y++){const v0=(y+.5)/h;let v=v0;
+    if(Z){const[j,b]=cell(v0,NY);for(let i=0;i<MX;i++){f[i]=e[i]=0;for(let q=0;q<4;q++){f[i]+=Z.F[(j+q)*MX+i]*b[q];e[i]+=Z.G[(j+q)*MX+i]*b[q]}}}
+    for(let x=0;x<w;x++){let u=(x+.5)/w;
+    if(Z){const[i,b]=cu[x],X=u-.5,Y=(v0-.5)*Z.r;u=.5+X*Z.c-Y*Z.s+e[i]*b[0]+e[i+1]*b[1]+e[i+2]*b[2]+e[i+3]*b[3];v=.5+(X*Z.s+Y*Z.c)/Z.r+f[i]*b[0]+f[i+1]*b[1]+f[i+2]*b[2]+f[i+3]*b[3]}
+    const z=1/(g*u+k*v+1);
     let X=(A*u+B*v+p0[0])*z,Y=(E*u+F*v+p0[1])*z;X=X<0?0:X>W-1.001?W-1.001:X;Y=Y<0?0:Y>H-1.001?H-1.001:Y;
     const xi=X|0,yi=Y|0,fx=X-xi,fy=Y-yi,i=(yi*W+xi)*4,j=i+W*4,wa=(1-fx)*(1-fy),wb=fx*(1-fy),wc=(1-fx)*fy,wd=fx*fy;
     O[o]=S[i]*wa+S[i+4]*wb+S[j]*wc+S[j+4]*wd;O[o+1]=S[i+1]*wa+S[i+5]*wb+S[j+1]*wc+S[j+5]*wd;O[o+2]=S[i+2]*wa+S[i+6]*wb+S[j+2]*wc+S[j+6]*wd;O[o+3]=255;o+=4}}
   return out;
 }
+
+/* ---------- flatten: bend the sheet so that ruled lines and rows of text run straight ----------
+   Rules and text rows are traced on a small straightened copy. A smooth spline sheet (F down, G across) is then
+   solved so that every traced row keeps one height and every traced upright keeps one position. */
+const NX=8,NY=10,MX=NX+3,MY=NY+3,MM=MX*MY;
+const bs=t=>{const a=1-t,t2=t*t,t3=t2*t;return[a*a*a/6,(3*t3-6*t2+4)/6,(-3*t3+3*t2+3*t+1)/6,t3/6]};
+const cell=(u,n)=>{const x=Math.max(0,Math.min(n-1e-6,u*n)),i=x|0;return[i,bs(x-i)]};
+const evalAt=(C,u,v)=>{const[i,a]=cell(u,NX),[j,b]=cell(v,NY);let s=0;for(let q=0;q<4;q++)for(let p=0;p<4;p++)s+=C[(j+q)*MX+i+p]*a[p]*b[q];return s};
+/* full bend at (u,v) in 0..1: turn about the middle, then the spline sheet; r is height over width */
+const bendAt=(B,u,v)=>{const x=u-.5,y=(v-.5)*B.r;return[.5+x*B.c-y*B.s+evalAt(B.G,u,v),.5+(x*B.s+y*B.c)/B.r+evalAt(B.F,u,v)]};
+function comps(m,w,h){const lab=new Int32Array(w*h),st=new Int32Array(w*h),out=[];
+  for(let i=0;i<w*h;i++)if(m[i]&&!lab[i]){const id=out.length+1,px=[];let sp=0,x0=w,x1=0,y0=h,y1=0;st[sp++]=i;lab[i]=id;
+    while(sp){const j=st[--sp],x=j%w,y=(j-x)/w;px.push(j);if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;
+      for(let b=-1;b<2;b++)for(let a=-1;a<2;a++){const X=x+a,Y=y+b;if(X<0||Y<0||X>=w||Y>=h)continue;const k=Y*w+X;if(m[k]&&!lab[k]){lab[k]=id;st[sp++]=k}}}
+    out.push({px,x0,x1,y0,y1})}return out}
+const joinRows=(m,w,h,gap)=>{const r=m.slice();for(let y=0;y<h;y++){let last=-1;for(let x=0;x<w;x++)if(m[y*w+x]){if(last>=0&&x-last<=gap)for(let k=last+1;k<x;k++)r[y*w+k]=1;last=x}}return r};
+const flip=(m,w,h)=>{const r=new Uint8Array(w*h);for(let y=0;y<h;y++)for(let x=0;x<w;x++)r[x*h+y]=m[y*w+x];return r};
+/* drop samples that leave a gentle curve through the row; null if too few stay */
+function tidy(s,tol){for(let it=0;it<3;it++){if(s.length<4)return null;
+    const n=s.length,mx=s.reduce((a,p)=>a+p[0],0)/n,sc=Math.max(1,(s[n-1][0]-s[0][0])/2),A=[0,0,0,0,0],T=[0,0,0];
+    for(const p of s){const x=(p[0]-mx)/sc,x2=x*x;A[0]++;A[1]+=x;A[2]+=x2;A[3]+=x2*x;A[4]+=x2*x2;T[0]+=p[1];T[1]+=p[1]*x;T[2]+=p[1]*x2}
+    const M=[[A[0],A[1],A[2]],[A[1],A[2],A[3]],[A[2],A[3],A[4]+n*.02]],D=m=>m[0][0]*(m[1][1]*m[2][2]-m[1][2]*m[2][1])-m[0][1]*(m[1][0]*m[2][2]-m[1][2]*m[2][0])+m[0][2]*(m[1][0]*m[2][1]-m[1][1]*m[2][0]),d=D(M)||1;
+    const c=[0,1,2].map(k=>D(M.map((r,i)=>r.map((v,j)=>j===k?T[i]:v)))/d),e=s.map(p=>{const x=(p[0]-mx)/sc;return Math.abs(p[1]-c[0]-c[1]*x-c[2]*x*x)});
+    const lim=Math.max(tol,2.5*e.slice().sort((a,b)=>a-b)[n>>1]),k=s.filter((_,i)=>e[i]<=lim);if(k.length===n)return s;s=k}return s}
+/* thin long strokes along x: returns traced rules and clears them from the ink */
+function rules(ink,w,h,min){const thin=new Uint8Array(w*h),T=Math.max(4,Math.round(Math.min(w,h)/150));
+  for(let x=0;x<w;x++){let y=0;while(y<h){if(!ink[y*w+x]){y++;continue}let e=y;while(e<h&&ink[e*w+x])e++;if(e-y<=T)for(let k=y;k<e;k++)thin[k*w+x]=1;y=e}}
+  const out=[],wipe=[];
+  for(const c of comps(joinRows(thin,w,h,10),w,h)){const L=c.x1-c.x0+1;if(L<min||c.y1-c.y0>L*.25+4||c.px.length>L*(T+2))continue;
+    const sum=new Float32Array(L),n=new Float32Array(L);for(const j of c.px)if(thin[j]){const x=j%w;sum[x-c.x0]+=(j-x)/w;n[x-c.x0]++}
+    const s=[];for(let a=0;a<L;a+=12){let y=0,k=0;for(let b=a;b<Math.min(L,a+12);b++){y+=sum[b];k+=n[b]}if(k>4)s.push([c.x0+Math.min(a+6,L-1),y/k])}
+    const t=tidy(s,1);if(t&&t.length>s.length*.7){out.push({s:t,w:3});wipe.push(c.px)}}
+  return{out,wipe}}
+function textRows(ink,w,h){const out=[],g=Math.round(w/42);
+  const fat=joinRows(ink,w,h,g),op=new Uint8Array(w*h),mn=Math.round(w/45);   // runs shorter than a letter pair are vowels and tone marks
+  for(let y=0;y<h;y++){let x=0;while(x<w){if(!fat[y*w+x]){x++;continue}let e=x;while(e<w&&fat[y*w+e])e++;if(e-x>=mn)op.fill(1,y*w+x,y*w+e);x=e}}
+  for(const c of comps(op,w,h)){const L=c.x1-c.x0+1,H=c.y1-c.y0+1;if(L<w*.11||H<4||H>Math.max(h*.03,L*.3)||c.px.length/L>h*.03)continue;
+    const top=new Int32Array(L).fill(h),bot=new Int32Array(L).fill(-1);for(const j of c.px){const x=j%w,y=(j-x)/w,k=x-c.x0;if(y<top[k])top[k]=y;if(y>bot[k])bot[k]=y}
+    const W=Math.round(w/28),s=[];
+    for(let a=0;a+W/2<L;a+=W>>1){let t=h,b=-1;for(let k=a;k<Math.min(L,a+W);k++){if(top[k]<t)t=top[k];if(bot[k]>b)b=bot[k]}t=Math.max(0,t-2);b=Math.min(h-1,b+3);
+      const p=new Float32Array(b-t+2);let tot=0;for(let y=t;y<=b;y++)for(let k=a;k<Math.min(L,a+W);k++)if(ink[y*w+c.x0+k]){p[y-t]++;tot++}
+      if(tot<12)continue;   // base line: the row where the ink stops most sharply
+      let bi=-1,bv=0;const dr=[];for(let y=1;y<p.length;y++){const v=(p[y-1]+(y>1?p[y-2]:0))-(p[y]+(y+1<p.length?p[y+1]:0));dr.push(v);if(v>bv){bv=v;bi=y}}
+      if(bi<0)continue;const l=dr[bi-2]||0,r=dr[bi]||0,q=l-2*bv+r;s.push([c.x0+Math.min(L-1,a+W/2),t+bi+(q?Math.max(-.5,Math.min(.5,.5*(l-r)/q)):0)])}
+    const k=tidy(s,1.5);if(k&&k.length>=5&&k.length>s.length*.55)out.push({s:k,w:1})}
+  return out}
+/* least squares with a bending penalty; each row has its own free height, removed by subtracting row means */
+function solve(rows,lam){const A=new Float64Array(MM*MM),b=new Float64Array(MM);
+  for(const r of rows){let W=0,my=0;const mp=new Float64Array(MM),P=[];for(const p of r.p){const[i,a]=cell(p[0],NX),[j,c]=cell(r.v??p[1],NY),e=[];for(let q=0;q<4;q++)for(let k=0;k<4;k++)e.push([(j+q)*MX+i+k,a[k]*c[q]]);P.push(e);W+=p[3];my+=p[3]*p[2];for(const[n,v]of e)mp[n]+=p[3]*v}
+    if(!W)continue;my/=W;const on=[];for(let n=0;n<MM;n++)if(mp[n]){mp[n]/=W;on.push(n)}
+    r.p.forEach((p,i)=>{for(const[n,v]of P[i]){b[n]+=p[3]*v*(p[2]-my);for(const[m,z]of P[i])A[n*MM+m]+=p[3]*v*z}});
+    for(const n of on)for(const m of on)A[n*MM+m]-=W*mp[n]*mp[m]}
+  const pen=(ix,cf,l)=>{ix.forEach((n,i)=>ix.forEach((m,j)=>A[n*MM+m]+=l*cf[i]*cf[j]))};
+  for(let j=0;j<MY;j++)for(let i=0;i<MX;i++){const n=j*MX+i;A[n*MM+n]+=lam*2e-3;if(i>1)pen([n-2,n-1,n],[1,-2,1],lam);if(j>1)pen([n-2*MX,n-MX,n],[1,-2,1],lam);if(i&&j)pen([n,n-1,n-MX,n-MX-1],[1,-1,-1,1],lam)}
+  for(let i=0;i<MM;i++)for(let j=0;j<=i;j++){let s=A[i*MM+j];for(let k=0;k<j;k++)s-=A[i*MM+k]*A[j*MM+k];A[i*MM+j]=i===j?Math.sqrt(Math.max(s,1e-12)):s/A[j*MM+j]}
+  for(let i=0;i<MM;i++){let s=b[i];for(let k=0;k<i;k++)s-=A[i*MM+k]*b[k];b[i]=s/A[i*MM+i]}
+  for(let i=MM-1;i>=0;i--){let s=b[i];for(let k=i+1;k<MM;k++)s-=A[k*MM+i]*b[k];b[i]=s/A[i*MM+i]}
+  return b}
+function fit(rows,lam){let C=null;const med=a=>a.sort((x,y)=>x-y)[a.length>>1]||0;
+  for(let it=0;it<5;it++){C=solve(rows,lam);const all=[];
+    for(const r of rows){const e=r.p.map(p=>p[2]-evalAt(C,p[0],r.v??p[1])),m=med(e.slice());r.p.forEach((p,i)=>{p[4]=Math.abs(e[i]-m);all.push(p[4])})}
+    const k=Math.max(4e-4,2*med(all));for(const r of rows)for(const p of r.p)p[3]=r.w*(p[4]<k?1:p[4]>4*k?0:k/p[4])}
+  return C}
+function findBend(c,quad){
+  const small=B=>{const im=clean(warp(c,quad,900,B),'gray'),n=im.width*im.height,k=new Uint8Array(n);for(let i=0;i<n;i++)k[i]=im.data[i*4]<150?1:0;return{k,w:im.width,h:im.height}};
+  let B=null;
+  for(let round=0;round<3;round++){
+    const{k,w,h}=small(B),e=Math.round(w*.012);for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(x<e||y<e||x>=w-e||y>=h-e)k[y*w+x]=0;   // the sheet's own edge is not content
+    const H=rules(k,w,h,w*.09),t=flip(k,w,h),V=rules(t,h,w,w*.1);
+    for(const px of H.wipe)for(const j of px)k[j]=0;for(const px of V.wipe)for(const j of px){const x=j%h,y=(j-x)/h;k[x*w+y]=0}
+    const text=textRows(k,w,h),run=a=>a.reduce((n,o)=>n+Math.abs(o.s[o.s.length-1][0]-o.s[0][0]),0);
+    if(!round&&run(textRows(flip(k,w,h),h,w))>run(text)*1.3+run(H.out))return null;   // photographed sideways: wait until it is turned
+    const back=(x,y)=>B?bendAt(B,(x+.5)/w,(y+.5)/h):[(x+.5)/w,(y+.5)/h];
+    let R=[...H.out,...text].map(r=>({w:r.w,q:r.s.map(p=>back(p[0],p[1]))})),U=V.out.map(r=>({w:r.w,q:r.s.map(p=>back(p[1],p[0]))}));
+    const r=h/w,span=R.reduce((a,b)=>a+Math.abs(b.q[b.q.length-1][0]-b.q[0][0]),0);
+    if(R.length<3||span<1)return B;
+    // rows that disagree with the rest (signatures, stamps, sideways notes) are left out
+    const slope=o=>{const a=o.q[0],b=o.q[o.q.length-1];return Math.atan2((b[1]-a[1])*r,b[0]-a[0])};
+    const S=R.map(o=>[slope(o),Math.abs(o.q[o.q.length-1][0]-o.q[0][0])*o.w]).sort((a,b)=>a[0]-b[0]);let tw=S.reduce((a,b)=>a+b[1],0)/2,th=0;for(const[s,z]of S){tw-=z;if(tw<=0){th=s;break}}
+    if(Math.abs(th)>.2)return B;R=R.filter(o=>Math.abs(slope(o)-th)<.14);
+    const cs=Math.cos(th),sn=Math.sin(th),un=p=>{const x=p[0]-.5,y=(p[1]-.5)*r;return[.5+x*cs+y*sn,.5+(-x*sn+y*cs)/r]};   // where the point sits on the flat page
+    const mean=(a,i)=>a.reduce((s,p)=>s+p[i],0)/a.length;
+    const row=(o,F)=>{const p=o.q.map(un),v=mean(p,1);return{w:o.w,v,p:p.map(z=>[z[0],v,z[1]*r,1*o.w,0])}};
+    const F=fit(R.map(row),.02);for(let i=0;i<MM;i++)F[i]/=r;
+    let G=new Float64Array(MM);U=U.map(o=>{const p=o.q.map(un),x=mean(p,0);return{w:o.w,p:p.map(z=>[x,z[1],z[0],o.w,0])}}).filter(o=>{const a=o.p[0],b=o.p[o.p.length-1];return Math.abs(b[2]-a[2])<.14*Math.abs(b[1]-a[1])*r});
+    if(U.length)G=fit(U,.02);
+    const N={r,c:cs,s:sn,F,G};
+    // refuse a sheet that folds over itself or moves things too far
+    for(let j=0;j<=20;j++)for(let i=0;i<=20;i++){const u=i/20,v=j/20,f=evalAt(F,u,v),g=evalAt(G,u,v);if(Math.abs(f)>.09||Math.abs(g)>.09)return B;
+      if(j<20&&(evalAt(F,u,v+.05)-f)/.05<-.45)return B;if(i<20&&(evalAt(G,u+.05,v)-g)/.05<-.45)return B}
+    B=N}
+  return B}
+/* desk slivers left along the rim */
+function rim(im){const{width:w,height:h,data:d}=im,b=Math.round(w*.03),st=[],seen=new Uint8Array(w*h),push=(x,y)=>{if(x<0||y<0||x>=w||y>=h||(x>=b&&y>=b&&x<w-b&&y<h-b))return;const i=y*w+x;if(seen[i]||Math.min(d[i*4],d[i*4+1],d[i*4+2])>236)return;seen[i]=1;st.push(i)};
+  for(let x=0;x<w;x++){push(x,0);push(x,h-1)}for(let y=0;y<h;y++){push(0,y);push(w-1,y)}
+  while(st.length){const i=st.pop(),x=i%w,y=(i-x)/w;d[i*4]=d[i*4+1]=d[i*4+2]=255;push(x-1,y);push(x+1,y);push(x,y-1);push(x,y+1)}return im}
 
 /* Even out light: divide by the local paper colour, then deepen the ink. */
 function clean(im,tone){
@@ -258,6 +360,8 @@ function clean(im,tone){
   const pass=(a,R,f)=>{const r=new Float32Array(a.length);for(let j=0;j<gh;j++)for(let i=0;i<gw;i++){const v=[];for(let y=Math.max(0,j-R);y<=Math.min(gh-1,j+R);y++)for(let x=Math.max(0,i-R);x<=Math.min(gw-1,i+R);x++)v.push(a[y*gw+x]);r[j*gw+i]=f(v)}return r};
   const mean=v=>v.reduce((a,b)=>a+b,0)/v.length;
   bg=bg.map(a=>pass(pass(a,1,v=>v.sort((p,q)=>p-q)[Math.floor(v.length*.75)]),1,mean));
+  // a photo or dark panel is not paper in shade: keep the paper level around it
+  bg=bg.map(a=>{const m=pass(a,5,v=>Math.max(...v));return pass(a.map((v,i)=>Math.max(v,m[i]*.52)),1,mean)});
   const lut=new Uint8ClampedArray(1100);for(let i=0;i<1100;i++){const v=i/1000,lo=tone==='gray'?.3:.18,hi=.9;let t=Math.max(0,Math.min(1,(v-lo)/(hi-lo)));lut[i]=255*Math.pow(t,1.15)}
   for(let y=0;y<h;y++){const gy=Math.max(0,Math.min(gh-1.001,(y+.5)/B-.5)),j=gy|0,fy=gy-j,j1=Math.min(gh-1,j+1);
     for(let x=0;x<w;x++){const gx=Math.max(0,Math.min(gw-1.001,(x+.5)/B-.5)),i=gx|0,fx=gx-i,i1=Math.min(gw-1,i+1),p=(y*w+x)*4;let r=[0,0,0];
@@ -271,7 +375,8 @@ async function render(d,p){
   const[sh,q]=Q[d.qual]||Q.m,c=await load(p.src,p.type,3500);
   if(p.src.byteLength>1.5e6&&!p.kept){const b=await new Promise(r=>c.toBlob(r,'image/jpeg',.88));if(b&&b.size<p.src.byteLength){p.src=await b.arrayBuffer();p.type='image/jpeg'}p.kept=1}   // camera originals would fill the phone
   if(!p.quad){const f=findQuad(c);p.quad=f||[[0,0],[1,0],[1,1],[0,1]];p.miss=!f}
-  const im=clean(warp(c,p.quad,sh),d.tone);c.width=0;
+  let B=null;if(d.flat!=='off')try{B=findBend(c,p.quad)}catch(e){console.warn(e)}
+  let im=clean(warp(c,p.quad,sh,B),d.tone);if(d.tone!=='raw')im=rim(im);c.width=0;
   const o=document.createElement('canvas');o.width=im.width;o.height=im.height;o.getContext('2d').putImageData(im,0,0);
   const b=await new Promise(r=>o.toBlob(r,'image/jpeg',q));if(!b)throw Error('encode');
   p.w=o.width;p.h=o.height;o.width=0;p.out=await b.arrayBuffer();p.k=Date.now()+Math.random();
@@ -347,14 +452,14 @@ const work=(d,p,after)=>{busy++;chain=chain.then(async()=>{
 }).finally(()=>{busy--;if(cur!==d&&!busy)d.pages=null;if(cur===d&&!d.pages.length)home();draw()});draw()};
 async function take(files){
   const fs=[...files];if(!fs.length)return;
-  if(!cur){const d={id:'d'+Date.now(),name:autoName(),t:Date.now(),n:0,size:0,tone:ls.get('tone')||'color',qual:ls.get('qual')||'m',paper:ls.get('paper')||'a4',pages:[]};docs.push(d);show(d);try{navigator.storage.persist().catch(()=>{})}catch{}}
+  if(!cur){const d={id:'d'+Date.now(),name:autoName(),t:Date.now(),n:0,size:0,tone:ls.get('tone')||'color',qual:ls.get('qual')||'m',paper:ls.get('paper')||'a4',flat:ls.get('flat')||'on',pages:[]};docs.push(d);show(d);try{navigator.storage.persist().catch(()=>{})}catch{}}
   const d=cur;say('กำลังปรับภาพ');
   for(const f of fs){let src;try{src=await f.arrayBuffer()}catch{say('อ่านภาพไม่ได้ ลองใหม่อีกครั้ง');continue}
     const p={id:Date.now()+Math.random(),d:d.id,n:d.pages.length?Math.max(...d.pages.map(q=>q.n))+1:0,src,type:f.type||'image/jpeg'};d.pages.push(p);
     work(d,p,()=>say(p.miss?`หน้า ${d.pages.indexOf(p)+1} หาขอบไม่เจอ แตะที่ภาพเพื่อปรับมุม`:'เก็บเข้ารายการแล้ว แตะที่ภาพเพื่อปรับมุมหรือหมุน'))}
   if(!d.pages.length)home();
 }
-function show(d){cur=d;sel.clear();$('fname').value=d.name;for(const i of['tone','qual','paper'])$(i).value=d[i]||$(i).options[i==='qual'?1:0].value;draw();scrollTo(0,0)}
+function show(d){cur=d;sel.clear();$('fname').value=d.name;for(const i of['tone','qual','paper','flat'])$(i).value=d[i]||$(i).options[i==='qual'?1:0].value;draw();scrollTo(0,0)}
 function home(){const d=cur;cur=null;if(d){if(!d.pages.length){docs=docs.filter(q=>q!==d);store('d',s=>s.delete(d.id))}else if(!busy){for(const p of d.pages){URL.revokeObjectURL(urls.get(p.id));urls.delete(p.id)}d.pages=null}}say('');draw();scrollTo(0,0)}
 $('back').onclick=home;
 $('lib').onclick=async e=>{const b=e.target.closest('[data-o]');if(!b)return;const d=docs.find(q=>q.id===b.dataset.o);d.pages=await pagesOf(d);say('');show(d)};
@@ -362,7 +467,7 @@ $('lib').onchange=e=>{const i=e.target.dataset.c;e.target.checked?sel.add(i):sel
 $('find').oninput=draw;
 $('fname').oninput=()=>{if(cur){cur.name=$('fname').value.trim()||cur.name;store('d',s=>s.put(rec(cur)))}};
 $('fname').onblur=()=>{if(cur)$('fname').value=cur.name};$('fname').onkeydown=e=>{if(e.key==='Enter')e.target.blur()};
-for(const i of['tone','qual'])$(i).onchange=()=>{const d=cur;d[i]=$(i).value;ls.set(i,d[i]);say('กำลังปรับภาพ');d.pages.forEach((p,k)=>work(d,p,()=>k===d.pages.length-1&&say('ปรับครบทุกหน้าแล้ว')))};
+for(const i of['tone','qual','flat'])$(i).onchange=()=>{const d=cur;d[i]=$(i).value;ls.set(i,d[i]);say('กำลังปรับภาพ');d.pages.forEach((p,k)=>work(d,p,()=>k===d.pages.length-1&&say('ปรับครบทุกหน้าแล้ว')))};
 $('paper').onchange=()=>{cur.paper=$('paper').value;ls.set('paper',cur.paper);saveDoc(cur)};
 $('shoot').onclick=()=>$('cam').click();$('pick').onclick=()=>$('gal').click();
 for(const i of['cam','gal'])$(i).onchange=e=>{const f=[...e.target.files];take(f);e.target.value=''};
