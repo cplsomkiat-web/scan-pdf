@@ -272,7 +272,7 @@ function warp(c,quad,short,Z){
 /* ---------- flatten: bend the sheet so that ruled lines and rows of text run straight ----------
    Rules and text rows are traced on a small straightened copy. A smooth spline sheet (F down, G across) is then
    solved so that every traced row keeps one height and every traced upright keeps one position. */
-const NX=8,NY=10,MX=NX+3,MY=NY+3,MM=MX*MY;
+const NX=10,NY=14,MX=NX+3,MY=NY+3,MM=MX*MY;
 const bs=t=>{const a=1-t,t2=t*t,t3=t2*t;return[a*a*a/6,(3*t3-6*t2+4)/6,(-3*t3+3*t2+3*t+1)/6,t3/6]};
 const cell=(u,n)=>{const x=Math.max(0,Math.min(n-1e-6,u*n)),i=x|0;return[i,bs(x-i)]};
 const evalAt=(C,u,v)=>{const[i,a]=cell(u,NX),[j,b]=cell(v,NY);let s=0;for(let q=0;q<4;q++)for(let p=0;p<4;p++)s+=C[(j+q)*MX+i+p]*a[p]*b[q];return s};
@@ -293,13 +293,14 @@ function tidy(s,tol){for(let it=0;it<3;it++){if(s.length<4)return null;
     const c=[0,1,2].map(k=>D(M.map((r,i)=>r.map((v,j)=>j===k?T[i]:v)))/d),e=s.map(p=>{const x=(p[0]-mx)/sc;return Math.abs(p[1]-c[0]-c[1]*x-c[2]*x*x)});
     const lim=Math.max(tol,2.5*e.slice().sort((a,b)=>a-b)[n>>1]),k=s.filter((_,i)=>e[i]<=lim);if(k.length===n)return s;s=k}return s}
 /* thin long strokes along x: returns traced rules and clears them from the ink */
-function rules(ink,w,h,min){const thin=new Uint8Array(w*h),T=Math.max(4,Math.round(Math.min(w,h)/150));
+function rules(ink,w,h,min,fill=0){const thin=new Uint8Array(w*h),T=Math.max(4,Math.round(Math.min(w,h)/150)),st=Math.round(Math.min(w,h)/75);
   for(let x=0;x<w;x++){let y=0;while(y<h){if(!ink[y*w+x]){y++;continue}let e=y;while(e<h&&ink[e*w+x])e++;if(e-y<=T)for(let k=y;k<e;k++)thin[k*w+x]=1;y=e}}
   const out=[],wipe=[];
-  for(const c of comps(joinRows(thin,w,h,10),w,h)){const L=c.x1-c.x0+1;if(L<min||c.y1-c.y0>L*.25+4||c.px.length>L*(T+2))continue;
+  for(const c of comps(joinRows(thin,w,h,st),w,h)){const L=c.x1-c.x0+1;if(L<min||c.y1-c.y0>L*.25+4||c.px.length>L*(T+2))continue;
     const sum=new Float32Array(L),n=new Float32Array(L);for(const j of c.px)if(thin[j]){const x=j%w;sum[x-c.x0]+=(j-x)/w;n[x-c.x0]++}
-    const s=[];for(let a=0;a<L;a+=12){let y=0,k=0;for(let b=a;b<Math.min(L,a+12);b++){y+=sum[b];k+=n[b]}if(k>4)s.push([c.x0+Math.min(a+6,L-1),y/k])}
-    const t=tidy(s,1);if(t&&t.length>s.length*.7){out.push({s:t,w:3});wipe.push(c.px)}}
+    let full=0;for(let b=0;b<L;b++)if(n[b])full++;if(full<L*fill)continue;   // strokes of letters in a row are not a rule
+    const s=[];for(let a=0;a<L;a+=st){let y=0,k=0;for(let b=a;b<Math.min(L,a+st);b++){y+=sum[b];k+=n[b]}if(k>st*.4)s.push([c.x0+Math.min(a+st/2,L-1),y/k])}
+    const t=tidy(s,1);if(t&&t.length>s.length*.7){out.push({s:t,w:8});wipe.push(c.px)}}
   return{out,wipe}}
 function textRows(ink,w,h){const out=[],g=Math.round(w/42);
   const fat=joinRows(ink,w,h,g),op=new Uint8Array(w*h),mn=Math.round(w/45);   // runs shorter than a letter pair are vowels and tone marks
@@ -331,37 +332,60 @@ function fit(rows,lam){let C=null;const med=a=>a.sort((x,y)=>x-y)[a.length>>1]||
     for(const r of rows){const e=r.p.map(p=>p[2]-evalAt(C,p[0],r.v??p[1])),m=med(e.slice());r.p.forEach((p,i)=>{p[4]=Math.abs(e[i]-m);all.push(p[4])})}
     const k=Math.max(4e-4,2*med(all));for(const r of rows)for(const p of r.p)p[3]=r.w*(p[4]<k?1:p[4]>4*k?0:k/p[4])}
   return C}
-function findBend(c,quad){
-  const small=B=>{const im=clean(warp(c,quad,900,B),'gray'),n=im.width*im.height,k=new Uint8Array(n);for(let i=0;i<n;i++)k[i]=im.data[i*4]<150?1:0;return{k,w:im.width,h:im.height}};
+/* pieces of one rule, or of one row of text, that already sit at the same height are held to one height */
+function joinUp(L,tol){const o=L.map(r=>({...r,y:r.s.reduce((a,p)=>a+p[1],0)/r.s.length,a:r.s[0][0],b:r.s[r.s.length-1][0]})).sort((p,q)=>p.a-q.a),out=[];
+  for(const r of o){let best=null,d=tol;for(const t of out){const e=t.s[t.s.length-1],v=Math.abs(e[1]-r.s[0][1]);if(t.b<=r.a+tol&&v<d&&Math.abs(t.y-r.y)<tol*1.5){d=v;best=t}}
+    if(best){const n=best.s.length,m=r.s.length;best.y=(best.y*n+r.y*m)/(n+m);best.s=best.s.concat(r.s);best.b=r.b}else out.push({...r,s:r.s.slice()})}
+  return out}
+/* left and right edges shared by lines of text or by the cells of a column */
+function columns(k,w,h){const g=Math.round(w/42),fat=joinRows(k,w,h,g),op=new Uint8Array(w*h),mn=Math.round(w/60),out=[];
+  for(let y=0;y<h;y++){let x=0;while(x<w){if(!fat[y*w+x]){x++;continue}let e=x;while(e<w&&fat[y*w+e])e++;if(e-x>=mn)op.fill(1,y*w+x,y*w+e);x=e}}
+  const L=comps(op,w,h).map(c=>({x0:c.x0,x1:c.x1,y0:c.y0,y1:c.y1,y:(c.y0+c.y1)/2})).filter(c=>c.y1-c.y0>5&&c.y1-c.y0<h*.03&&c.x1-c.x0>mn).sort((a,b)=>a.y-b.y);
+  for(const side of['x0','x1']){
+    const E=L.filter(c=>!L.some(d=>d!==c&&Math.min(c.y1,d.y1)-Math.max(c.y0,d.y0)>3&&(side==='x0'?d.x1<c.x0&&d.x1>c.x0-w*.035:d.x0>c.x1&&d.x0<c.x1+w*.035)));
+    const used=new Set();
+    for(const c of E){if(used.has(c))continue;const run=[c];let last=c;for(const d of E)if(d.y>last.y+4&&!used.has(d)&&Math.abs(d[side]-last[side])<w*.005&&d.y-last.y<h*.09){run.push(d);last=d}
+      if(run.length<5)continue;run.forEach(d=>used.add(d));const t=tidy(run.map(d=>[d.y,d[side]]),w*.0016);if(t&&t.length>=5&&t.length>run.length*.7)out.push({s:t,w:.35})}}
+  return out}
+function findBend(c0,quad){
+  // shrink the photo smoothly first: picking single points from a big photo breaks hairlines into dots
+  const W0=c0.width,H0=c0.height,ds=(a,b)=>Math.hypot((a[0]-b[0])*W0,(a[1]-b[1])*H0),side=Math.min((ds(quad[0],quad[1])+ds(quad[3],quad[2]))/2,(ds(quad[0],quad[3])+ds(quad[1],quad[2]))/2),K=Math.min(1,1300/side);
+  let c=c0;if(K<.95){c=document.createElement('canvas');c.width=Math.round(W0*K);c.height=Math.round(H0*K);const x=c.getContext('2d',{willReadFrequently:true});x.imageSmoothingQuality='high';x.drawImage(c0,0,0,c.width,c.height)}
+  const small=B=>{const im=clean(warp(c,quad,1100,B),'gray'),w=im.width,h=im.height,n=w*h,k=new Uint8Array(n),f=new Uint8Array(n),e=Math.round(w*.012);
+    for(let y=e;y<h-e;y++)for(let x=e;x<w-e;x++){const i=y*w+x,v=im.data[i*4];if(v<150)k[i]=1;if(v<205)f[i]=1}return{k,f,w,h}};   // k: letters; f: also faint hairlines; the sheet's own edge is not content
+  const med=a=>a.sort((x,y)=>x-y)[a.length>>1]||0;
   let B=null;
-  for(let round=0;round<3;round++){
-    const{k,w,h}=small(B),e=Math.round(w*.012);for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(x<e||y<e||x>=w-e||y>=h-e)k[y*w+x]=0;   // the sheet's own edge is not content
-    const H=rules(k,w,h,w*.09),t=flip(k,w,h),V=rules(t,h,w,w*.1);
-    for(const px of H.wipe)for(const j of px)k[j]=0;for(const px of V.wipe)for(const j of px){const x=j%h,y=(j-x)/h;k[x*w+y]=0}
-    const text=textRows(k,w,h),run=a=>a.reduce((n,o)=>n+Math.abs(o.s[o.s.length-1][0]-o.s[0][0]),0);
+  for(let round=0;round<4;round++){
+    const{k,f,w,h}=small(B),px=w/900,H=rules(f,w,h,w*.08,.72),t=flip(f,w,h),V=rules(t,h,w,w*.07,.72);
+    for(const p of H.wipe)for(const j of p)k[j]=0;for(const p of V.wipe)for(const j of p){const x=j%h,y=(j-x)/h;k[x*w+y]=0}
+    let text=textRows(k,w,h);const run=a=>a.reduce((n,o)=>n+Math.abs(o.s[o.s.length-1][0]-o.s[0][0]),0);
     if(!round&&run(textRows(flip(k,w,h),h,w))>run(text)*1.3+run(H.out))return null;   // photographed sideways: wait until it is turned
+    let hr=H.out,vr=V.out;
+    if(round){hr=joinUp(hr,3*px);vr=joinUp(vr,3*px);text=joinUp(text,3*px);vr=vr.concat(columns(k,w,h))}
     const back=(x,y)=>B?bendAt(B,(x+.5)/w,(y+.5)/h):[(x+.5)/w,(y+.5)/h];
-    let R=[...H.out,...text].map(r=>({w:r.w,q:r.s.map(p=>back(p[0],p[1]))})),U=V.out.map(r=>({w:r.w,q:r.s.map(p=>back(p[1],p[0]))}));
+    let R=[...hr,...text].map(r=>({w:r.w,q:r.s.map(p=>back(p[0],p[1]))})),U=vr.map(r=>({w:r.w,q:r.s.map(p=>back(p[1],p[0]))}));
     const r=h/w,span=R.reduce((a,b)=>a+Math.abs(b.q[b.q.length-1][0]-b.q[0][0]),0);
-    if(R.length<3||span<1)return B;
+    if((R.length<3||span<1)&&!(hr.length&&span>.8))return B;
     // rows that disagree with the rest (signatures, stamps, sideways notes) are left out
     const slope=o=>{const a=o.q[0],b=o.q[o.q.length-1];return Math.atan2((b[1]-a[1])*r,b[0]-a[0])};
     const S=R.map(o=>[slope(o),Math.abs(o.q[o.q.length-1][0]-o.q[0][0])*o.w]).sort((a,b)=>a[0]-b[0]);let tw=S.reduce((a,b)=>a+b[1],0)/2,th=0;for(const[s,z]of S){tw-=z;if(tw<=0){th=s;break}}
-    if(Math.abs(th)>.2)return B;R=R.filter(o=>Math.abs(slope(o)-th)<.14);
+    if(Math.abs(th)>.2)return B;R=R.filter(o=>Math.abs(slope(o)-th)<.16);
     const cs=Math.cos(th),sn=Math.sin(th),un=p=>{const x=p[0]-.5,y=(p[1]-.5)*r;return[.5+x*cs+y*sn,.5+(-x*sn+y*cs)/r]};   // where the point sits on the flat page
-    const mean=(a,i)=>a.reduce((s,p)=>s+p[i],0)/a.length;
-    const row=(o,F)=>{const p=o.q.map(un),v=mean(p,1);return{w:o.w,v,p:p.map(z=>[z[0],v,z[1]*r,1*o.w,0])}};
-    const F=fit(R.map(row),.02);for(let i=0;i<MM;i++)F[i]/=r;
-    let G=new Float64Array(MM);U=U.map(o=>{const p=o.q.map(un),x=mean(p,0);return{w:o.w,p:p.map(z=>[x,z[1],z[0],o.w,0])}}).filter(o=>{const a=o.p[0],b=o.p[o.p.length-1];return Math.abs(b[2]-a[2])<.14*Math.abs(b[1]-a[1])*r});
-    if(U.length)G=fit(U,.02);
-    const N={r,c:cs,s:sn,F,G};
-    // refuse a sheet that folds over itself or moves things too far
-    for(let j=0;j<=20;j++)for(let i=0;i<=20;i++){const u=i/20,v=j/20,f=evalAt(F,u,v),g=evalAt(G,u,v);if(Math.abs(f)>.09||Math.abs(g)>.09)return B;
-      if(j<20&&(evalAt(F,u,v+.05)-f)/.05<-.45)return B;if(i<20&&(evalAt(G,u+.05,v)-g)/.05<-.45)return B}
-    B=N}
+    U=U.map(o=>({w:o.w,p:o.q.map(un)})).filter(o=>{const a=o.p[0],b=o.p[o.p.length-1];return Math.abs(b[0]-a[0])<.17*Math.abs(b[1]-a[1])*r});
+    // the first pass bends stiffly, later ones follow finer waves; a sheet that folds or strays is tried again stiffer
+    let N=null;
+    for(let lam=[.05,.03,.02,.02][round],go=0;go<4&&!N;go++,lam*=8){
+      const F=fit(R.map(o=>{const p=o.q.map(un),v=med(p.map(z=>z[1]));return{w:o.w,v,p:p.map(z=>[z[0],v,z[1]*r,o.w,0])}}),lam);for(let i=0;i<MM;i++)F[i]/=r;
+      const G=U.length?fit(U.map(o=>{const x=med(o.p.map(z=>z[0]));return{w:o.w,p:o.p.map(z=>[x,z[1],z[0],o.w,0])}}),lam):new Float64Array(MM);
+      let ok=true;for(let j=0;j<=20&&ok;j++)for(let i=0;i<=20;i++){const u=i/20,v=j/20,f=evalAt(F,u,v),g=evalAt(G,u,v);
+        if(Math.abs(f)>.12||Math.abs(g)>.12||(j<20&&(evalAt(F,u,v+.05)-f)/.05<-.45)||(i<20&&(evalAt(G,u+.05,v)-g)/.05<-.45)){ok=false;break}}
+      if(ok)N={r,c:cs,s:sn,F,G}}
+    if(!N)return B;B=N}
   return B}
+
 /* ---------- turn the page so its text reads upright ---------- */
-function upright(c,quad){
+function upright(c0,quad){
+  const q0=Math.min(1,1500/Math.min(c0.width,c0.height));let c=c0;if(q0<.95){c=document.createElement('canvas');c.width=Math.round(c0.width*q0);c.height=Math.round(c0.height*q0);const x=c.getContext('2d',{willReadFrequently:true});x.imageSmoothingQuality='high';x.drawImage(c0,0,0,c.width,c.height)}
   const turn=(q,n)=>{for(;n>0;n--)q=[q[3],q[0],q[1],q[2]];return q};
   const inkOf=q=>{const im=clean(warp(c,q,900),'gray'),w=im.width,h=im.height,k=new Uint8Array(w*h),e=Math.round(w*.012);
     for(let y=e;y<h-e;y++)for(let x=e;x<w-e;x++)k[y*w+x]=im.data[(y*w+x)*4]<150?1:0;
@@ -408,7 +432,7 @@ function clean(im,tone){
   bg=bg.map(a=>{const m=pass(a,5,v=>Math.max(...v));return pass(a.map((v,i)=>Math.max(v,m[i]*.52)),1,mean)});
   const lut=new Uint8ClampedArray(1100);for(let i=0;i<1100;i++){const v=i/1000,lo=tone==='gray'?.3:.18,hi=.9;let t=Math.max(0,Math.min(1,(v-lo)/(hi-lo)));lut[i]=255*Math.pow(t,1.15)}
   for(let y=0;y<h;y++){const gy=Math.max(0,Math.min(gh-1.001,(y+.5)/B-.5)),j=gy|0,fy=gy-j,j1=Math.min(gh-1,j+1);
-    for(let x=0;x<w;x++){const gx=Math.max(0,Math.min(gw-1.001,(x+.5)/B-.5)),i=gx|0,fx=gx-i,i1=Math.min(gw-1,i+1),p=(y*w+x)*4;let r=[0,0,0];
+    for(let x=0;x<w;x++){const gx=Math.max(0,Math.min(gw-1.001,(x+.5)/B-.5)),i=gx|0,fx=gx-i,i1=Math.min(gw-1,i+1),p=(y*w+x)*4;
       const wa=(1-fx)*(1-fy),wb=fx*(1-fy),wc=(1-fx)*fy,wd=fx*fy,a=j*gw+i,b=j*gw+i1,c=j1*gw+i,e=j1*gw+i1;
       const R=d[p]/(bg[0][a]*wa+bg[0][b]*wb+bg[0][c]*wc+bg[0][e]*wd),G=d[p+1]/(bg[1][a]*wa+bg[1][b]*wb+bg[1][c]*wc+bg[1][e]*wd),U=d[p+2]/(bg[2][a]*wa+bg[2][b]*wb+bg[2][c]*wc+bg[2][e]*wd);
       if(tone==='gray')d[p]=d[p+1]=d[p+2]=lut[Math.min(1099,(R*.35+G*.45+U*.2)*1000|0)];
