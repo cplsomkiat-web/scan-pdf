@@ -95,7 +95,7 @@ select{width:100%;border:1px solid var(--line);background:var(--bg);color:var(--
   <ol id="pages"></ol>
  </div></div>
  <div class="set"><div class="in opts">
-   <label>โทนภาพ<select id="tone"><option value="color">สี พื้นขาว</option><option value="gray">ขาวดำ</option><option value="raw">ภาพเดิม</option></select></label>
+   <label>โทนภาพ<select id="tone"><option value="color">สี พื้นขาว</option><option value="gray">ขาวดำ</option><option value="raw">ภาพเดิม</option><option value="card">บัตร (สีจริง)</option></select></label>
    <label>เส้นและข้อความ<select id="flat"><option value="on">ดัดให้ตรง</option><option value="off">ตามภาพเดิม</option></select></label>
    <label>ความคมชัด<select id="qual"><option value="s">ไฟล์เล็ก</option><option value="m" selected>ปกติ</option><option value="l">คมมาก</option></select></label>
    <label>กระดาษ<select id="paper"><option value="a4">A4 ตั้งทุกหน้า</option><option value="auto">A4 ตามแนวข้อความ</option><option value="fit">พอดีภาพ</option></select></label>
@@ -203,11 +203,12 @@ const cross=(o,a,b)=>(a[0]-o[0])*(b[1]-o[1])-(a[1]-o[1])*(b[0]-o[0]);
 function hull(p){p.sort((a,b)=>a[0]-b[0]||a[1]-b[1]);const h=s=>{const r=[];for(const q of s){while(r.length>1&&cross(r[r.length-2],r[r.length-1],q)<=0)r.pop();r.push(q)}r.pop();return r};return h(p).concat(h(p.slice().reverse()))}
 
 /* Find the sheet: try several brightness cuts, keep the four-sided shape with the clearest edge. */
-function findQuad(c){
+function findQuad(c,how){
   const k=360/Math.max(c.width,c.height),w=Math.round(c.width*k),h=Math.round(c.height*k);
   const s=document.createElement('canvas');s.width=w;s.height=h;const x=s.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(c,0,0,w,h);
   const d=x.getImageData(0,0,w,h).data,n=w*h,m=new Float32Array(n),g=new Float32Array(n);
-  for(let i=0;i<n;i++)m[i]=Math.min(d[i*4],d[i*4+1],d[i*4+2]);
+  for(let i=0;i<n;i++)m[i]=how==='dark'?255-Math.min(d[i*4],d[i*4+1],d[i*4+2]):Math.min(d[i*4],d[i*4+1],d[i*4+2]);
+  if(how==='unlike')m.set(unlike(d,w,h));
   for(let y=0;y<h;y++)for(let X=0;X<w;X++){let t=0,e=0;for(let a=-1;a<2;a++)for(let b=-1;b<2;b++){const Y=y+a,Z=X+b;if(Y>=0&&Y<h&&Z>=0&&Z<w){t+=m[Y*w+Z];e++}}g[y*w+X]=t/e}
   const at=(X,Y)=>g[Math.max(0,Math.min(h-1,Math.round(Y)))*w+Math.max(0,Math.min(w-1,Math.round(X)))];
   let best=null,top=0;
@@ -247,6 +248,35 @@ function findQuad(c){
   return[0,1,2,3].map(i=>best[(i+s0)%4]).map(p=>[cx+(p[0]-cx)*.99+.5,cy+(p[1]-cy)*.99+.5]).map(p=>[Math.max(0,Math.min(1,p[0]/w)),Math.max(0,Math.min(1,p[1]/h))]);
 }
 
+/* Cards: look for something of card shape, whether lighter or darker than the table; a sheet of paper under it does not count. */
+const CARD=85.6/53.98;
+/* how unlike the table each spot is: the table's colour is read along the edge of the photo and carried inwards; mere shade counts little */
+function unlike(d,w,h){
+  const f=(x,y)=>{x=x/w*2-1;y=y/h*2-1;return[1,x,y,x*x,y*y]},P=[],e=Math.round(Math.min(w,h)*.07);
+  for(let y=0;y<h;y+=2)for(let x=0;x<w;x+=2)if(x<e||y<e||x>=w-e||y>=h-e){const i=(y*w+x)*4;P.push([f(x,y),[d[i]+4,d[i+1]+4,d[i+2]+4],1])}
+  let K=null;for(let it=0;it<4;it++){const A=[...Array(5)].map(()=>new Float64Array(8));for(const[v,c,z]of P)if(z)for(let i=0;i<5;i++){for(let j=0;j<5;j++)A[i][j]+=v[i]*v[j];for(let j=0;j<3;j++)A[i][5+j]+=v[i]*c[j]}
+    for(let i=0;i<5;i++)A[i][i]+=P.length*(i?.02:1e-6);for(let i=0;i<5;i++){let m=i;for(let r=i+1;r<5;r++)if(Math.abs(A[r][i])>Math.abs(A[m][i]))m=r;[A[i],A[m]]=[A[m],A[i]];for(let r=0;r<5;r++)if(r!==i){const q=A[r][i]/A[i][i];for(let j=i;j<8;j++)A[r][j]-=q*A[i][j]}}
+    K=[0,1,2].map(j=>A.map((r,i)=>r[5+j]/r[i]));const at=v=>K.map(k=>Math.max(8,k.reduce((s,q,i)=>s+q*v[i],0)));
+    const er=P.map(([v,c])=>{const b=at(v);return Math.max(...c.map((q,j)=>Math.abs(q/b[j]-1)))}),t=Math.max(.06,2.2*er.slice().sort((a,b)=>a-b)[er.length>>1]);P.forEach((p,i)=>p[2]=er[i]<t?1:0)}
+  const m=new Float32Array(w*h);for(let y=0;y<h;y++)for(let x=0;x<w;x++){const v=f(x,y),i=(y*w+x)*4,q=K.map((k,j)=>(d[i+j]+4)/Math.max(8,k.reduce((s,z,n)=>s+z*v[n],0))),a=(q[0]+q[1]+q[2])/3,c=(Math.max(...q)-Math.min(...q))/Math.max(.35,a);m[y*w+x]=Math.min(255,50+255*(Math.max(0,c-.03)*2.4+(a>1?(a-1)*1.3:(1-a)*.45)))}
+  return m}
+function findCard(c){
+  const ratio=q=>{const f=(a,b)=>Math.hypot((a[0]-b[0])*c.width,(a[1]-b[1])*c.height),a=(f(q[0],q[1])+f(q[3],q[2]))/2,b=(f(q[0],q[3])+f(q[1],q[2]))/2;return Math.max(a,b)/Math.min(a,b)};
+  const all=['unlike',0,'dark'].map(m=>findQuad(c,m)).filter(Boolean).map((q,i)=>({q,e:Math.abs(Math.log(ratio(q)/CARD))+i*.02})).sort((a,b)=>a.e-b.e);
+  return all.length&&all[0].e<.22?all[0].q:null}
+/* Fine placing of a card's four sides: the straight line with the sharpest change of colour close to the first guess. */
+function edgeCard(c,quad){
+  const k=Math.min(1,1500/Math.max(c.width,c.height)),w=Math.round(c.width*k),h=Math.round(c.height*k),s=document.createElement('canvas');s.width=w;s.height=h;const x=s.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(c,0,0,w,h);const d=x.getImageData(0,0,w,h).data;
+  let q=quad.map(p=>[p[0]*w,p[1]*h]);
+  for(const share of[.08,.02]){
+    const cx=q.reduce((a,p)=>a+p[0],0)/4,cy=q.reduce((a,p)=>a+p[1],0)/4,size=Math.min(Math.hypot(q[1][0]-q[0][0],q[1][1]-q[0][1]),Math.hypot(q[3][0]-q[0][0],q[3][1]-q[0][1])),R=Math.max(6,Math.round(size*share));
+    const S=q.map((a,i)=>{const b=q[(i+1)%4],len=Math.hypot(b[0]-a[0],b[1]-a[1])||1,tx=(b[0]-a[0])/len,ty=(b[1]-a[1])/len;let nx=ty,ny=-tx;if((a[0]-cx)*nx+(a[1]-cy)*ny<0){nx=-nx;ny=-ny}
+      const M=90,G=[];for(let n=0;n<M;n++){const u=len*(.09+.82*n/(M-1)),L=[];for(let e=-R-4;e<=R+4;e++){const v=[0,0,0];let m=0;for(let t=-2;t<3;t++){const X=Math.round(a[0]+tx*(u+t)+nx*e),Y=Math.round(a[1]+ty*(u+t)+ny*e);if(X<0||Y<0||X>=w||Y>=h)continue;const j=(Y*w+X)*4;v[0]+=d[j];v[1]+=d[j+1];v[2]+=d[j+2];m++}L.push(m?v.map(z=>z/m):null)}
+        G.push([u,L.map((_,e)=>{if(e<4||e>=L.length-4)return 0;let g=0;for(let j=0;j<3;j++){let I=0,O=0;for(let t=1;t<4;t++){if(!L[e-t]||!L[e+t])return 0;I+=L[e-t][j];O+=L[e+t][j]}g+=Math.abs(I-O)/(I+O+90)}return Math.min(.5,g)})])}
+      let best=[0,0],top=0;for(let e0=-R;e0<=R;e0++)for(let z=-R;z<=R;z++){const sl=2*z/len;let sc=0;for(const[u,g]of G){const e=Math.round(e0+sl*(u-len/2))+R+4;sc+=Math.sqrt(g[e]||0)}sc*=1-.12*(Math.abs(e0)+Math.abs(z))/(2*R);if(sc>top){top=sc;best=[e0,sl]}}
+      if(top<M*.12)best=[0,0];const[e0,sl]=best,o=e0-(share<.05?1.8:.6)-sl*len/2;return{a:[a[0]+nx*o,a[1]+ny*o],t:[tx+nx*sl,ty+ny*sl]}});
+    q=S.map((B,i)=>{const A=S[(i+3)%4],D=A.t[0]*B.t[1]-A.t[1]*B.t[0];if(Math.abs(D)<.2)return q[i];const u=((B.a[0]-A.a[0])*B.t[1]-(B.a[1]-A.a[1])*B.t[0])/D;return[A.a[0]+u*A.t[0],A.a[1]+u*A.t[1]]})}
+  return q.map(p=>[Math.max(0,Math.min(1,p[0]/w)),Math.max(0,Math.min(1,p[1]/h))])}
 /* Second look at the four sides: along each one, find where bright paper gives way to something darker, and lay a line through the places that agree. */
 function snap(c,quad){
   const k=Math.min(1,900/Math.max(c.width,c.height)),w=Math.round(c.width*k),h=Math.round(c.height*k),s=document.createElement('canvas');s.width=w;s.height=h;const x=s.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(c,0,0,w,h);
@@ -271,10 +301,10 @@ function snap(c,quad){
 }
 
 /* Straighten: map the output rectangle back onto the four corners. */
-function warp(c,quad,short,Z){
+function warp(c,quad,short,Z,card){
   const W=c.width,H=c.height,q=quad.map(p=>[p[0]*(W-1),p[1]*(H-1)]),dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
   const a=(dist(q[0],q[1])+dist(q[3],q[2]))/2,b=(dist(q[0],q[3])+dist(q[1],q[2]))/2;
-  let r=Math.max(a,b)/Math.max(1,Math.min(a,b)),a4=r>1.25&&r<1.58;if(a4)r=A4;r=Math.min(r,6);
+  let r=Math.max(a,b)/Math.max(1,Math.min(a,b)),a4=!card&&r>1.25&&r<1.58;if(a4)r=A4;if(card&&r>1.44&&r<1.76)r=CARD;r=Math.min(r,6);
   let sh=short;if(!a4)sh=Math.min(short,Math.round(short*A4/r),Math.round(Math.min(a,b)*1.2));sh=Math.max(60,sh);
   const lo=Math.round(sh*r),w=a>b?lo:sh,h=a>b?sh:lo;
   const[p0,p1,p2,p3]=q,sx=p0[0]-p1[0]+p2[0]-p3[0],sy=p0[1]-p1[1]+p2[1]-p3[1],x1=p1[0]-p2[0],x2=p3[0]-p2[0],y1=p1[1]-p2[1],y2=p3[1]-p2[1],D=x1*y2-x2*y1||1e-6;
@@ -501,15 +531,31 @@ function clean(im,tone,fine){
     else{d[p]=K[Math.min(1099,r*5)];d[p+1]=K[Math.min(1099,g*5)];d[p+2]=K[Math.min(1099,b*5)]}}
   return im;
 }
-const isA4=p=>{const w=p.w||p.width,h=p.h||p.height;return Math.abs(Math.max(w,h)/Math.min(w,h)-A4)<.01};
+/* Cards keep their own colours: only uneven light is evened out, whites are lifted and the print is made a little crisper. */
+function cardLook(im){
+  const{width:w,height:h,data:d}=im,B=Math.max(24,Math.round(Math.min(w,h)/10)),{bg,gw,gh}=light(im,B),N=gw*gh;
+  let L=new Float32Array(N);for(let k=0;k<N;k++)L[k]=bg[0][k]*.3+bg[1][k]*.55+bg[2][k]*.15;
+  for(let t=0;t<2;t++){const M=new Float32Array(N);for(let y=0;y<gh;y++)for(let x=0;x<gw;x++){let a=0,n=0;for(let j=-1;j<2;j++)for(let i=-1;i<2;i++){const X=x+i,Y=y+j;if(X>=0&&Y>=0&&X<gw&&Y<gh){a+=L[Y*gw+X];n++}}M[y*gw+x]=a/n}L=M}
+  const top=[...L].sort((a,b)=>b-a)[Math.floor(N*.1)],hist=new Uint32Array(512),G=new Float32Array(w*h);
+  for(let y=0;y<h;y++){const gy=Math.max(0,Math.min(gh-1.001,(y+.5)/B-.5)),j=gy|0,fy=gy-j,j1=Math.min(gh-1,j+1);for(let x=0;x<w;x++){const gx=Math.max(0,Math.min(gw-1.001,(x+.5)/B-.5)),i=gx|0,fx=gx-i,i1=Math.min(gw-1,i+1);
+    const l=(L[j*gw+i]*(1-fx)+L[j*gw+i1]*fx)*(1-fy)+(L[j1*gw+i]*(1-fx)+L[j1*gw+i1]*fx)*fy,g=Math.max(.95,Math.min(2,top/l)),p=(y*w+x)*4;G[y*w+x]=g;hist[Math.min(511,(d[p]*.3+d[p+1]*.55+d[p+2]*.15)*g|0)]++}}
+  const lvl=f=>{let s=0,v=0;while(v<511&&(s+=hist[v])<w*h*f)v++;return v},lo=Math.min(50,lvl(.004)*.8),hi=Math.max(lo+60,lvl(.985)),S=d.slice(),k=Math.min(2.2,243/(hi-lo));
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=y*w+x,p=i*4,a=(y?i-w:i)*4,b=(y<h-1?i+w:i)*4,l=(x?i-1:i)*4,q=(x<w-1?i+1:i)*4,g=G[i];
+    const y0=S[p]*.3+S[p+1]*.55+S[p+2]*.15,av=((S[a]+S[b]+S[l]+S[q])*.3+(S[a+1]+S[b+1]+S[l+1]+S[q+1])*.55+(S[a+2]+S[b+2]+S[l+2]+S[q+2])*.15)/4,e=Math.max(-30,Math.min(30,(y0-av)*.8));
+    for(let c=0;c<3;c++)d[p+c]=((S[p+c]+e)*g-lo)*k}
+  // rounded corners of a standard card show the table behind them
+  const long=Math.max(w,h),R=long*3.4/85.6;if(Math.abs(long/Math.min(w,h)-CARD)<.02)for(let y=0;y<R;y++)for(let x=0;x<R;x++)if((R-x)**2+(R-y)**2>R*R)for(const i of[y*w+x,y*w+w-1-x,(h-1-y)*w+x,(h-1-y)*w+w-1-x])d[i*4]=d[i*4+1]=d[i*4+2]=255;
+  return im}
+const isA4=p=>{if(p.card)return false;const w=p.w||p.width,h=p.h||p.height;return Math.abs(Math.max(w,h)/Math.min(w,h)-A4)<.01};
 async function render(d,p){
   const[sh,q]=Q[d.qual]||Q.m,c=await load(p.src,p.type,3500);
   if(p.src.byteLength>1.5e6&&!p.kept){const b=await new Promise(r=>c.toBlob(r,'image/jpeg',.88));if(b&&b.size<p.src.byteLength){p.src=await b.arrayBuffer();p.type='image/jpeg'}p.kept=1}   // camera originals would fill the phone
-  if(!p.quad){let f=findQuad(c);if(f)try{f=snap(c,f)}catch(e){console.warn(e)}p.quad=f||[[0,0],[1,0],[1,1],[0,1]];p.miss=!f;try{p.quad=upright(c,p.quad)}catch(e){console.warn(e)}}
-  let B=null;if(d.flat!=='off')try{B=findBend(c,p.quad)}catch(e){console.warn(e)}
-  let im=clean(warp(c,p.quad,sh,B),d.tone,true);if(d.tone!=='raw')im=rim(im);c.width=0;
+  const card=d.tone==='card';if(p.quad&&!p.man&&p.as!==undefined&&p.as!==card)p.quad=null;   // sheet and card are looked for differently; corners set by hand stay
+  if(!p.quad){let f=card?findCard(c)||findQuad(c):findQuad(c);p.as=card;if(f)try{f=card?edgeCard(c,f):snap(c,f)}catch(e){console.warn(e)}p.quad=f||[[0,0],[1,0],[1,1],[0,1]];p.miss=!f;try{p.quad=upright(c,p.quad)}catch(e){console.warn(e)}}
+  let B=null;if(d.flat!=='off'&&!card)try{B=findBend(c,p.quad)}catch(e){console.warn(e)}
+  p.card=card;let im=card?cardLook(warp(c,p.quad,Math.round(sh*.72),null,true)):clean(warp(c,p.quad,sh,B),d.tone,true);if(!card&&d.tone!=='raw')im=rim(im);c.width=0;
   let o=document.createElement('canvas');o.width=im.width;o.height=im.height;o.getContext('2d').putImageData(im,0,0);
-  p.wide=isA4(o)&&o.width>o.height;
+  p.wide=!card&&isA4(o)&&o.width>o.height;
   if(p.wide&&(d.paper||'a4')==='a4'){   // a page printed sideways lies on upright paper, heads of the letters to the right
     const t=document.createElement('canvas');t.width=o.height;t.height=o.width;const x=t.getContext('2d');x.translate(t.width,0);x.rotate(Math.PI/2);x.drawImage(o,0,0);o.width=0;o=t}
   const b=await new Promise(r=>o.toBlob(r,'image/jpeg',q));if(!b)throw Error('encode');
@@ -523,15 +569,19 @@ function makePdf(ps,title,paper){
   const add=x=>{const b=typeof x==='string'?enc(x):x;parts.push(b);len+=b.length},obj=(n,...x)=>{off[n]=len;add(n+' 0 obj\n');x.forEach(add);add('\nendobj\n')};
   const hex='FEFF'+[...Array(title.length)].map((_,i)=>title.charCodeAt(i).toString(16).padStart(4,'0')).join('');
   add('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n');
-  obj(1,'<</Type/Catalog/Pages 2 0 R>>');obj(2,`<</Type/Pages/Count ${ps.length}/Kids[${ps.map((_,i)=>4+i*3+' 0 R').join(' ')}]>>`);obj(3,`<</Title<${hex}>>>`);
-  ps.forEach((p,i)=>{const n=4+i*3,wide=p.w>p.h&&(paper!=='a4'||isA4(p));let W=wide?841.89:595.28,H=wide?595.28:841.89,w,h,x=0,y=0;const r=p.w/p.h;
-    if(isA4(p)){w=W;h=H}
-    else if(paper==='fit'){if(W/H>r)W=H*r;else H=W/r;w=W;h=H}
-    else{const m=28,k=Math.min((W-2*m)/p.w,(H-2*m)/p.h);w=p.w*k;h=p.h*k;x=(W-w)/2;y=H-m-h}
-    const s=`q ${w.toFixed(2)} 0 0 ${h.toFixed(2)} ${x.toFixed(2)} ${y.toFixed(2)} cm /I Do Q`,j=new Uint8Array(p.out);
-    obj(n,`<</Type/Page/Parent 2 0 R/MediaBox[0 0 ${W.toFixed(2)} ${H.toFixed(2)}]/Resources<</XObject<</I ${n+2} 0 R>>>>/Contents ${n+1} 0 R>>`);
-    obj(n+1,`<</Length ${s.length}>>\nstream\n${s}\nendstream`);
-    obj(n+2,`<</Type/XObject/Subtype/Image/Width ${p.w}/Height ${p.h}/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length ${j.length}>>\nstream\n`,j,'\nendstream')});
+  // cards go two to a sheet at their real size, the lower half left free for signing; anything else has a sheet of its own
+  const sheets=[];for(const p of ps){const l=sheets[sheets.length-1];if(p.card&&paper!=='fit'&&l&&l[0].card&&l.length<2)l.push(p);else sheets.push([p])}
+  let next=4;const plan=sheets.map(S=>{const n=next;next+=2+S.length;return[n,S]});
+  obj(1,'<</Type/Catalog/Pages 2 0 R>>');obj(2,`<</Type/Pages/Count ${plan.length}/Kids[${plan.map(([n])=>n+' 0 R').join(' ')}]>>`);obj(3,`<</Title<${hex}>>>`);
+  for(const[n,S]of plan){const p=S[0],wide=!p.card&&p.w>p.h&&(paper!=='a4'||isA4(p)),r=p.w/p.h,mm=72/25.4;let W=wide?841.89:595.28,H=wide?595.28:841.89,at=[];
+    if(isA4(p))at=[[W,H,0,0]];
+    else if(paper==='fit'){if(p.card){const L=85.6*mm;W=r>1?L:L*r;H=r>1?L/r:L}else if(W/H>r)W=H*r;else H=W/r;at=[[W,H,0,0]]}
+    else if(p.card){let top=H-32*mm;for(const c of S){const q=c.w/c.h,Q=Math.max(q,1/q),L=(Q>1.35&&Q<1.5?125:85.6)*mm,w=q>1?L:L*q,h=q>1?L/q:L;at.push([w,h,(W-w)/2,top-h]);top-=h+10*mm}}
+    else{const m=28,k=Math.min((W-2*m)/p.w,(H-2*m)/p.h),w=p.w*k,h=p.h*k;at=[[w,h,(W-w)/2,H-m-h]]}
+    const t=at.map(([w,h,x,y],i)=>`q ${w.toFixed(2)} 0 0 ${h.toFixed(2)} ${x.toFixed(2)} ${y.toFixed(2)} cm /I${i} Do Q`).join('\n');
+    obj(n,`<</Type/Page/Parent 2 0 R/MediaBox[0 0 ${W.toFixed(2)} ${H.toFixed(2)}]/Resources<</XObject<<${S.map((_,i)=>`/I${i} ${n+2+i} 0 R`).join('')}>>>>/Contents ${n+1} 0 R>>`);
+    obj(n+1,`<</Length ${t.length}>>\nstream\n${t}\nendstream`);
+    S.forEach((c,i)=>{const j=new Uint8Array(c.out);obj(n+2+i,`<</Type/XObject/Subtype/Image/Width ${c.w}/Height ${c.h}/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length ${j.length}>>\nstream\n`,j,'\nendstream')})}
   const xr=len,N=off.length;add(`xref\n0 ${N}\n0000000000 65535 f \n`);for(let i=1;i<N;i++)add(String(off[i]).padStart(10,'0')+' 00000 n \n');
   add(`trailer\n<</Size ${N}/Root 1 0 R/Info 3 0 R>>\nstartxref\n${xr}\n%%EOF`);
   return new Blob(parts,{type:'application/pdf'});
@@ -601,7 +651,7 @@ $('lib').onchange=e=>{const i=e.target.dataset.c;e.target.checked?sel.add(i):sel
 $('find').oninput=draw;
 $('fname').oninput=()=>{if(cur){cur.name=$('fname').value.trim()||cur.name;store('d',s=>s.put(rec(cur)))}};
 $('fname').onblur=()=>{if(cur)$('fname').value=cur.name};$('fname').onkeydown=e=>{if(e.key==='Enter')e.target.blur()};
-for(const i of['tone','qual','flat'])$(i).onchange=()=>{const d=cur;d[i]=$(i).value;ls.set(i,d[i]);say('กำลังปรับภาพ');d.pages.forEach((p,k)=>work(d,p,()=>k===d.pages.length-1&&say('ปรับครบทุกหน้าแล้ว')))};
+for(const i of['tone','qual','flat'])$(i).onchange=()=>{const d=cur;d[i]=$(i).value;if(d[i]!=='card')ls.set(i,d[i]);say('กำลังปรับภาพ');d.pages.forEach((p,k)=>work(d,p,()=>k===d.pages.length-1&&say(d.tone==='card'?(d.pages.length<2?'ถ่ายด้านหลังต่อได้เลย PDF จะวางหน้าหลังบน A4 แผ่นเดียว':'PDF จะวางบัตรขนาดจริง แผ่นละ 2 ภาพ'):'ปรับครบทุกหน้าแล้ว')))};
 const lay=d=>{const L=d.pages.filter(p=>p.out&&isA4(p)&&(p.wide||p.w>p.h)&&(d.paper==='a4')===(p.w>p.h));if(L.length)say('กำลังจัดแนวกระดาษ');L.forEach((p,i)=>work(d,p,()=>i===L.length-1&&say('จัดแนวกระดาษแล้ว')))};
 $('paper').onchange=()=>{const d=cur;d.paper=$('paper').value;ls.set('paper',d.paper);saveDoc(d);lay(d)};
 $('shoot').onclick=()=>$('cam').click();$('pick').onclick=()=>$('gal').click();
@@ -680,7 +730,7 @@ $('eCancel').onclick=shut;$('eFull').onclick=()=>{ed.q=[[0,0],[1,0],[1,1],[0,1]]
 $('eRot').onclick=()=>{ed.q=[ed.q[3],ed.q[0],ed.q[1],ed.q[2]];lines()};   // the side marked "top" moves round
 $('eOk').onclick=()=>{const s=ed.q.map((a,i)=>cross(a,ed.q[(i+1)%4],ed.q[(i+2)%4])),good=s.every(v=>v>0)||s.every(v=>v<0);
   if(!good){document.querySelector('#edit p').textContent='เส้นไขว้กันอยู่ ลากจุดให้เป็นสี่เหลี่ยมก่อน';return}
-  document.querySelector('#edit p').textContent='ลากจุดทั้ง 4 ให้ตรงมุมกระดาษ';const p=ed.p;p.quad=ed.q;p.miss=false;shut();say('กำลังปรับภาพ');work(cur,p,()=>say('ปรับหน้านี้แล้ว'))};
+  document.querySelector('#edit p').textContent='ลากจุดทั้ง 4 ให้ตรงมุมกระดาษ';const p=ed.p;p.quad=ed.q;p.man=true;p.miss=false;shut();say('กำลังปรับภาพ');work(cur,p,()=>say('ปรับหน้านี้แล้ว'))};
 addEventListener('keydown',e=>{if(e.key==='Escape'&&ed)shut()});
 const ro=new ResizeObserver(()=>layout());ro.observe(st);
 
